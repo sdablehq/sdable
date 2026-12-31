@@ -23,13 +23,35 @@ pub(super) fn form(mut schema: Value) -> Result<FormSchema, ErrorInput> {
         }
         field.remove("_meta");
         field.entry("title").or_insert_with(|| json!(key));
-        if let Some(options) = field.remove("oneOf") {
-            if field.get("type").and_then(Value::as_str) != Some("string")
+        let multi = field.get("type").and_then(Value::as_str) == Some("array");
+        // Reduce only the bounded string-choice subset to our flat display schema.
+        // The field type still determines the shape of the answer on the wire.
+        let titled = if multi {
+            if field.contains_key("enum") || field.contains_key("oneOf") {
+                return Err(invalid("Multi-select choices must be declared in items"));
+            }
+            let Some(Value::Object(mut items)) = field.remove("items") else {
+                return Err(invalid("Multi-select requires string choices"));
+            };
+            if items.remove("type").is_some_and(|kind| kind != "string")
+                || items
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "enum" | "anyOf"))
+            {
+                return Err(invalid("Unsupported multi-select item constraint"));
+            }
+            if let Some(values) = items.remove("enum") {
+                field.insert("enum".into(), values);
+            }
+            items.remove("anyOf")
+        } else {
+            field.remove("oneOf")
+        };
+        if let Some(options) = titled {
+            if (!multi && field.get("type").and_then(Value::as_str) != Some("string"))
                 || field.contains_key("enum")
             {
-                return Err(invalid(
-                    "Titled choices require one string selection schema",
-                ));
+                return Err(invalid("Titled choices require a single choice list"));
             }
             let options = options
                 .as_array()
@@ -50,10 +72,11 @@ pub(super) fn form(mut schema: Value) -> Result<FormSchema, ErrorInput> {
                     .get("const")
                     .and_then(Value::as_str)
                     .ok_or_else(|| invalid("Titled choice requires its string value"))?;
-                let title = option
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| invalid("Titled choice requires its display title"))?;
+                let title = match option.get("title") {
+                    Some(Value::String(title)) => title.as_str(),
+                    None if multi => value,
+                    _ => return Err(invalid("Titled choice requires its display title")),
+                };
                 let description = match option.get("description") {
                     None => None,
                     Some(Value::String(value)) => Some(value.as_str()),

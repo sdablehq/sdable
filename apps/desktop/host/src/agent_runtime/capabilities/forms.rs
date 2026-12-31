@@ -23,6 +23,12 @@ pub struct FormField {
     pub max_length: Option<usize>,
     pub minimum: Option<f64>,
     pub maximum: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_items: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_items: Option<usize>,
+    #[serde(rename = "default", skip_serializing_if = "Option::is_none")]
+    pub initial: Option<Value>,
 }
 impl FormSchema {
     pub fn validate(&self) -> Result<(), ErrorInput> {
@@ -49,7 +55,35 @@ impl FormSchema {
             {
                 return Err("Invalid form field identity or description".into());
             }
+            if field.kind != "array" && (field.min_items.is_some() || field.max_items.is_some()) {
+                return Err("Item bounds require a multi-select field".into());
+            }
+            if let Some(choices) = &field.choices {
+                let distinct: BTreeSet<_> = choices.iter().collect();
+                if !(1..=30).contains(&choices.len())
+                    || distinct.len() != choices.len()
+                    || choices.iter().any(|v| !text_valid(v, 200))
+                {
+                    return Err("Invalid form enum".into());
+                }
+            }
             match field.kind.as_str() {
+                "array" => {
+                    let count = field
+                        .choices
+                        .as_ref()
+                        .ok_or("Missing multi-select choices")?
+                        .len();
+                    let maximum = count.min(field.max_items.unwrap_or(count));
+                    if field.min_items.unwrap_or(0).max(1) > maximum
+                        || field.min_length.is_some()
+                        || field.max_length.is_some()
+                        || field.minimum.is_some()
+                        || field.maximum.is_some()
+                    {
+                        return Err("Invalid multi-select bounds".into());
+                    }
+                }
                 "string" => {
                     if field.minimum.is_some()
                         || field.maximum.is_some()
@@ -59,13 +93,6 @@ impl FormSchema {
                         return Err("Invalid string bounds".into());
                     }
                     if let Some(choices) = &field.choices {
-                        let distinct: BTreeSet<_> = choices.iter().collect();
-                        if !(1..=30).contains(&choices.len())
-                            || distinct.len() != choices.len()
-                            || choices.iter().any(|v| !text_valid(v, 200))
-                        {
-                            return Err("Invalid form enum".into());
-                        }
                         for choice in choices {
                             field.validate_value(&Value::String(choice.clone()))?;
                         }
@@ -91,6 +118,9 @@ impl FormSchema {
                         && field.max_length.is_none() => {}
                 _ => return Err("Unsupported form field type or constraints".into()),
             }
+            if let Some(initial) = &field.initial {
+                field.validate_value(initial)?;
+            }
         }
         Ok(())
     }
@@ -102,10 +132,11 @@ impl FormSchema {
             return Err("Missing required form field".into());
         }
         for (key, value) in values {
-            self.properties
-                .get(key)
-                .ok_or("Unknown form field")?
-                .validate_value(value)?;
+            let field = self.properties.get(key).ok_or("Unknown form field")?;
+            if field.kind == "array" && value.as_array().is_some_and(Vec::is_empty) {
+                return Err("Select at least one choice or omit the optional field".into());
+            }
+            field.validate_value(value)?;
         }
         Ok(())
     }
@@ -113,6 +144,19 @@ impl FormSchema {
 impl FormField {
     fn validate_value(&self, value: &Value) -> Result<(), ErrorInput> {
         let valid = match self.kind.as_str() {
+            "array" => value.as_array().is_some_and(|values| {
+                self.choices.as_ref().is_some_and(|choices| {
+                    let mut seen = BTreeSet::new();
+                    values.len() >= self.min_items.unwrap_or(0)
+                        && values.len()
+                            <= self.max_items.unwrap_or(choices.len()).min(choices.len())
+                        && values.iter().all(|item| {
+                            item.as_str().is_some_and(|choice| {
+                                seen.insert(choice) && choices.iter().any(|v| v == choice)
+                            })
+                        })
+                })
+            }),
             "string" => value.as_str().is_some_and(|s| {
                 s.chars().count() >= self.min_length.unwrap_or(0)
                     && s.chars().count() <= self.max_length.unwrap_or(4000)
