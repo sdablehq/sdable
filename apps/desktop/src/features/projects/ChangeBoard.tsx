@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { createPortal } from "react-dom";
 import { invoke } from "../../lib/desktop";
 import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
@@ -269,7 +270,7 @@ export function ChangeBoard({
           aria-label={change.stage === "Done" ? `${t.viewDoneChange} ${change.title}` : undefined}
           onClick={() => { onSelectChange(change.id); onOpenChange(change); }}
         >
-          <span className="board-card__title" title={change.title}>{change.title}</span>
+          <span className="board-card__title" title={change.title}><Concept display="icon" kind="change" />{change.title}</span>
           {archived && <ChangeTimes change={change} />}
         </button>
         {change.stage === "Draft" && <PreparedCheckbox change={change} presentation="board" />}
@@ -491,7 +492,7 @@ function BoardStagePage({ projectId, cancelledHeader, stage, range, refreshRevis
           onDropInitiative(initiative.initiativeId);
         } : undefined}>
         <span className="board-empty-initiative__number">#{initiative.number}</span>
-        <span className="board-empty-initiative__title">{initiative.title}</span>
+        <span className="board-empty-initiative__title"><Concept display="icon" kind="initiative" />{initiative.title}</span>
       </button>)}
       {cancelled ? query.page?.items.map(renderCard) : <BoardSegments
         pages={query.itemPages} renderCard={renderCard} locale={locale} highlight={highlight}

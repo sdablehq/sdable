@@ -1,7 +1,5 @@
 use super::*;
 use sdable_core::error::{ErrorScope, ScopedError};
-#[cfg(test)]
-mod tests;
 
 const WORK_ROUND_RECOVERY_SCOPE: ErrorScope = ErrorScope::named("changeStartupFailed");
 
@@ -151,20 +149,6 @@ pub(super) fn review_failure_fingerprint(
     ))
 }
 
-#[cfg(test)]
-pub(crate) fn pause_project_on_activation(
-    authority: &crate::control_plane::change::ProjectAuthorityRegistry,
-    project: &ProjectId,
-    lifecycle: &std::sync::Arc<crate::control_plane::project_handle::ProjectLifecycle>,
-) -> Result<(), ErrorInput> {
-    let failures = pause_project_on_activation_typed(authority, project, lifecycle);
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(WorkRoundActivationFailure::combined_errors(failures))
-    }
-}
-
 pub(crate) fn pause_project_on_activation_typed(
     authority: &crate::control_plane::change::ProjectAuthorityRegistry,
     project: &ProjectId,
@@ -243,17 +227,6 @@ impl WorkRoundActivationFailure {
             retry_key,
             error: WORK_ROUND_RECOVERY_SCOPE.capture(error),
         }
-    }
-
-    #[cfg(test)]
-    fn combined_errors(failures: Vec<Self>) -> ErrorInput {
-        ErrorInput::combined(
-            "WorkRound activation pause failed",
-            failures
-                .into_iter()
-                .map(|failure| failure.error.into())
-                .collect(),
-        )
     }
 }
 

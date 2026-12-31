@@ -1,3 +1,5 @@
+import { Concept } from "../../components/ui/Concept";
+import { WorkProperties } from "./WorkObject";
 import { useWork } from "./work";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import { identity } from "./data";
@@ -17,7 +19,7 @@ import { AreaNote } from "../../components/ui/AreaNote";
 import {
   AddIcon,
   ArrowLeftIcon,
-  AttachIcon,
+  ConversationIcon,
   EditIcon,
   OpenWindowIcon,
   DocumentAddIcon,
@@ -250,7 +252,7 @@ export function ExperimentView({
     const label = (zh ? "引用到对话" : "Quote in chat") + " · " + item.label;
     return (
       <button type="button" title={label} aria-label={label} onClick={() => void conversation.open(reference(item))}>
-        <AttachIcon aria-hidden="true" />
+        <ConversationIcon aria-hidden="true" />
         {text && (zh ? "引用到对话" : "Quote in chat")}
       </button>
     );
@@ -386,7 +388,7 @@ export function ExperimentView({
                 void conversation.open([zh ? "当前工作面" : "Current work surface", ...references].join("\n"));
               }}
             >
-              <AttachIcon />
+              <ConversationIcon />
               {zh ? "引用工作面" : "Quote contents"}
             </button>
           )}
@@ -477,8 +479,8 @@ export function ExperimentView({
         >
           <ArrowLeftIcon />
         </button>
-        <h1 title={experiment.title}>{experiment.title}</h1>
-        <WorkLinks kind="experiment" id={experiment.id} />
+        <h1 title={experiment.title}><Concept display="icon" kind="experiment" /> {experiment.title}</h1>
+        <WorkLinks kind="experiment" id={experiment.id} version={material?.id} />
         {editable && unassigned && choices.length > 0 && (
           <select
             aria-label={zh ? "选择会话" : "Choose conversation"}
@@ -503,7 +505,7 @@ export function ExperimentView({
             {zh ? "已结束" : "Finished"} · {time(finished, zh)}
           </time>
         )}
-        {preview && source && !conversation.available && (
+        {!work && preview && source && !conversation.available && (
           <button type="button" disabled={busy} onClick={() => void chat(source).catch(() => setProblem(true))}>
             {zh ? "来源会话" : "Source"}
           </button>
@@ -521,6 +523,7 @@ export function ExperimentView({
         )}
         {!expanded && windowButton}
       </header>
+      {preview && !expanded && <WorkProperties kind="experiment" id={experiment.id} version={material?.id} />}
       {(failed || problem || stale) && (
         <div className="experiment-alert" role="alert">
           {stale

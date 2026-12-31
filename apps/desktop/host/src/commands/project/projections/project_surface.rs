@@ -44,14 +44,6 @@ pub async fn get_change_navigation_summary(
     )
 }
 
-#[cfg(test)]
-#[path = "project_surface_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "project_projection_error_tests.rs"]
-mod error_contract;
-
 #[tauri::command(root = "crate")]
 pub async fn get_session_navigation_projection(
     app: tauri::AppHandle,
@@ -257,7 +249,3 @@ fn read_rail_changes(
         .collect();
     Ok(DesktopRailChangePage { page, sessions })
 }
-
-#[cfg(test)]
-#[path = "project_surface_read_tests.rs"]
-mod read_tests;

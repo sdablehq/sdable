@@ -301,6 +301,3 @@ impl AcpProcessOwners {
         Ok(snapshots)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -51,6 +51,3 @@ pub fn upgrade_project_managed_ignore(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

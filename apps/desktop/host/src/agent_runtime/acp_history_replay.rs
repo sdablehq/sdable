@@ -24,27 +24,6 @@ pub struct ReplayedMessage {
     pub(crate) user_content: Vec<Value>,
 }
 
-#[cfg(test)]
-impl From<SessionEvent> for ReplayedMessage {
-    fn from(event: SessionEvent) -> Self {
-        let user_content = if event.kind == SessionEventKind::UserMessage {
-            vec![json!({"type":"text", "text":event.content})]
-        } else {
-            Vec::new()
-        };
-        Self {
-            provider: AcpProviderId::Custom,
-            input_claim: None,
-            input_match: None,
-            tool_invocation_bindings: Vec::new(),
-            provider_session_id: None,
-            event,
-            message_id: None,
-            user_content,
-        }
-    }
-}
-
 pub(super) struct ReplayMessages {
     provider: AcpProviderId,
     input_claim: Option<AgentInputClaim>,
@@ -56,15 +35,6 @@ pub(super) struct ReplayMessages {
     assistant: AgentTurnSnapshot,
     native_source: Option<super::native_facts::NativeFacts>,
     connection_capabilities: Arc<Mutex<connection_capabilities::ConnectionCapabilities>>,
-}
-
-#[cfg(test)]
-impl Default for ReplayMessages {
-    fn default() -> Self {
-        Self::new(Arc::new(Mutex::new(
-            connection_capabilities::ConnectionCapabilities::default(),
-        )))
-    }
 }
 
 pub(super) fn replay_image_source(value: &Value) -> Option<String> {
@@ -429,6 +399,3 @@ pub(super) fn merge_replayed_part(
     }
     incoming
 }
-
-#[cfg(test)]
-mod tests;

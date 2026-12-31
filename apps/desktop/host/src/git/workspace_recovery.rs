@@ -156,7 +156,9 @@ impl Operation {
             && current.branch == approved.branch
         {
             GitMaterialError::check_material_basis(
-                &approved.commit, &current.commit, "The recovery branch changed after approval",
+                &approved.commit,
+                &current.commit,
+                "The recovery branch changed after approval",
             )?;
         }
         if &current != approved {
@@ -165,28 +167,21 @@ impl Operation {
                     .into(),
             ));
         }
-        let parent = approved
-            .path
-            .parent()
-            .ok_or_else(|| GitMaterialError::ManagedPathOutsideRoot(approved.path.clone()))?;
-        fs::create_dir_all(parent).map_err(cleanup_read_failure)?;
-        let path_arg = approved
-            .path
-            .to_str()
-            .ok_or_else(|| GitMaterialError::UnsafeMaterialPath(approved.path.clone()))?;
-        let mut args = vec!["worktree", "add", "--no-guess-remote"];
-        if approved.registration.is_some() {
-            args.push("--force");
+        let target = worktree::target(self, source_path, &approved.workspace_id)?;
+        if target.common_dir() != approved.common_dir
+            || target.path() != approved.path
+            || target.branch() != approved.branch
+        {
+            return Err(GitMaterialError::WorkspaceIdentityMismatch(
+                "recovery target changed since approval".into(),
+            ));
         }
-        match approved.source {
-            WorkspaceRecoverySource::ManagedBranch => {
-                args.extend([path_arg, &approved.branch]);
-            }
-            WorkspaceRecoverySource::ApprovedExecutionCommit => {
-                args.extend(["-b", &approved.branch, path_arg, &approved.commit]);
-            }
-        }
-        self.run_git(&approved.source_path, &args)?;
+        target.recover_checkout(
+            &worktree::Runner(self),
+            &approved.commit,
+            approved.source == WorkspaceRecoverySource::ApprovedExecutionCommit,
+            approved.registration.as_ref(),
+        )?;
         self.verify_recovered_workspace(source_path, approved)
     }
 
@@ -212,6 +207,7 @@ impl Operation {
                 workspace.head, approved.commit
             )));
         }
+        self.verify_lfs_checkout(&workspace.path, &approved.commit)?;
         if self.observe(&workspace.path)?.dirty() {
             return Err(GitMaterialError::WorkspaceIdentityMismatch(
                 "recovered workspace is not a complete clean checkout of the approved commit"
@@ -238,6 +234,3 @@ impl Operation {
         Ok(workspace)
     }
 }
-
-#[cfg(test)]
-mod tests;

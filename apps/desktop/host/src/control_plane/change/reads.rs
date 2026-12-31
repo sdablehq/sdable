@@ -349,24 +349,6 @@ impl ChangeController {
         self.persisted_action_snapshot(project, &ActionReadScope::Execution(id.clone()))
     }
 
-
-    #[cfg(test)]
-    pub(crate) fn project_actions(&self, project: &ProjectId) -> Result<ActionStore, ErrorInput> {
-        self.authority
-            .read_owned(project, |repo| Ok(repo.project_actions(project)?))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn read_fixture_domains(
-        &self,
-        project: &ProjectId,
-        selection: &sdable_core::work_storage::FixtureSelection,
-    ) -> Result<FixtureDomains, ErrorInput> {
-        self.authority.read_owned(project, |repo| {
-            Ok(repo.read_fixture_domains(project, selection)?)
-        })
-    }
-
     pub(crate) fn persisted_action_snapshot(
         &self,
         project: &ProjectId,

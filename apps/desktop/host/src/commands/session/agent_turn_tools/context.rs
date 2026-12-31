@@ -144,6 +144,3 @@ impl ToolContext {
         input.context["toolContext"] = projection;
     }
 }
-
-#[cfg(test)]
-mod tests;

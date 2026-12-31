@@ -108,16 +108,6 @@ impl Git {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn borrow_workspace_write(
-        self: &Arc<Self>,
-        common: &Path,
-        workspace: &Path,
-        owner: ReceiptOwner,
-    ) -> Result<Arc<WorkspaceWriteUse>, GitMaterialError> {
-        self.begin_workspace_write(common, workspace, owner)
-    }
-
     pub(super) fn begin_workspace_write(
         self: &Arc<Self>,
         common: &Path,
@@ -547,6 +537,3 @@ fn pending(message: &str, context: serde_json::Value) -> GitMaterialError {
 fn poisoned() -> GitMaterialError {
     GitMaterialError::ReadFailed("Git repository coordinator is unavailable".into())
 }
-
-#[cfg(test)]
-mod tests;

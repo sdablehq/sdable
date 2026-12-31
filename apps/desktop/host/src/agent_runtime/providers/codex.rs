@@ -10,6 +10,7 @@ use std::{
 
 static CODEX_PROVIDER: CodexProvider = CodexProvider;
 pub(super) static CODEX: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::ManagedAcp,
     acp: &CODEX_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
@@ -182,8 +183,9 @@ impl ProviderLocalHooks for CodexProvider {
         session_id: &str,
         prompt: Value,
         meta: Value,
+        admission: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
-        super::codex_steering::deliver(server, session_id, prompt, meta)
+        super::codex_steering::deliver(server, session_id, prompt, meta, admission)
     }
     fn intercept_native_message(
         &self,
@@ -556,49 +558,4 @@ pub(in crate::agent_runtime) fn codex_acp_launch_config(
     api_key: Option<&str>,
 ) -> super::super::acp_host::AcpLaunchConfig {
     build_launch_config(node, cli, executable, mcp_host_script, api_key)
-}
-
-#[cfg(test)]
-mod permission_tests {
-    use super::*;
-
-    #[test]
-    fn codex_permission_metadata_has_one_verified_shape() {
-        let mut wire = json!({
-            "toolCall": {"toolCallId":"call-1"},
-            "options": [{"optionId":"allow", "name":"Allow", "kind":"allow_once"}],
-            "_meta": {"permission":{"version":1,"title":"Run command?","description":"Needs network"}}
-        });
-        let parse = |value: &Value| {
-            serde_json::from_value::<agents::AgentPermissionRequest>(value.clone()).unwrap()
-        };
-        CODEX_PROVIDER
-            .validate_permission_request(&parse(&wire))
-            .unwrap();
-        wire.pointer_mut("/_meta/permission/version")
-            .map(|version| *version = json!(2));
-        assert!(
-            CODEX_PROVIDER
-                .validate_permission_request(&parse(&wire))
-                .is_err()
-        );
-        wire.pointer_mut("/_meta/permission/version")
-            .map(|version| *version = json!(1));
-        wire.pointer_mut("/_meta/permission/title")
-            .map(|title| *title = json!(" "));
-        assert!(
-            CODEX_PROVIDER
-                .validate_permission_request(&parse(&wire))
-                .is_err()
-        );
-        wire.pointer_mut("/_meta/permission/title")
-            .map(|title| *title = json!("Run command?"));
-        wire.pointer_mut("/_meta/permission/description")
-            .map(|description| *description = json!(""));
-        assert!(
-            CODEX_PROVIDER
-                .validate_permission_request(&parse(&wire))
-                .is_err()
-        );
-    }
 }

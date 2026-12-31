@@ -1,6 +1,4 @@
 use super::*;
-#[cfg(test)]
-use sdable_core::session::SessionStore;
 
 pub(super) fn read_operation_result(
     state: &RegistryState,
@@ -86,67 +84,4 @@ pub(super) fn next_ready_observation<'a>(
         return Ok(Some(task));
     }
     Ok(None)
-}
-
-#[cfg(test)]
-pub(crate) fn has_pending_explicit_input(
-    controller: &agent_runtime::SessionController,
-    project: &ProjectId,
-    change: &sdable_core::authority::ChangeId,
-) -> Result<bool, ErrorInput> {
-    let sessions = controller.read_scope(
-        project,
-        &sdable_core::session::SessionReadScope::Change(change.clone()),
-    )?;
-    sessions
-        .sessions_for_project(project)
-        .iter()
-        .filter(|session| session.change_id() == Some(change))
-        .try_fold(false, |pending, session| -> Result<bool, ErrorInput> {
-            let queue = sessions
-                .message_queue(&session.id)
-                .map_err(ErrorInput::message)?;
-            Ok(pending
-                || queue.paused
-                || sessions.active_turn_for_session(&session.id).is_some()
-                || sessions.subagent_is_active(&session.id)
-                || queue.messages.iter().any(|message| {
-                    matches!(
-                        message.state,
-                        sdable_core::session::QueueMessageState::Pending
-                            | sdable_core::session::QueueMessageState::Suspended
-                            | sdable_core::session::QueueMessageState::Dispatching
-                            | sdable_core::session::QueueMessageState::Steering
-                            | sdable_core::session::QueueMessageState::Uncertain
-                    )
-                }))
-        })
-}
-
-#[cfg(test)]
-pub(super) fn has_queued_session_work(
-    sessions: &SessionStore,
-    project: &ProjectId,
-    change: &sdable_core::authority::ChangeId,
-) -> Result<bool, ErrorInput> {
-    sessions
-        .sessions_for_project(project)
-        .iter()
-        .filter(|session| session.change_id() == Some(change))
-        .try_fold(false, |pending, session| -> Result<bool, ErrorInput> {
-            let queue = sessions
-                .message_queue(&session.id)
-                .map_err(ErrorInput::message)?;
-            Ok(pending
-                || sessions.active_turn_for_session(&session.id).is_some()
-                || sessions.subagent_is_active(&session.id)
-                || queue.messages.iter().any(|m| {
-                    matches!(
-                        m.state,
-                        sdable_core::session::QueueMessageState::Pending
-                            | sdable_core::session::QueueMessageState::Dispatching
-                            | sdable_core::session::QueueMessageState::Uncertain
-                    )
-                }))
-        })
 }

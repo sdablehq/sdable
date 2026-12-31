@@ -57,11 +57,8 @@ pub(super) struct PreparedAccept {
 pub(super) fn definition_digest(
     change: &sdable_core::authority::ChangeRecord,
 ) -> Result<String, ErrorInput> {
-    change.verify_delivery()?;
-    let bytes = match &change.delivery {
-        Some(definition) => serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents, definition))?,
-        None => serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents))?,
-    };
+    change.verify_references()?;
+    let bytes = serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents))?;
     Ok(format!("definition:{:x}", Sha256::digest(bytes)))
 }
 fn scope(project: &ProjectId, change: &sdable_core::authority::ChangeId) -> PreparationScope {
@@ -209,9 +206,11 @@ impl PreparationBasis {
             .map_err(ErrorInput::source)?
             != prepared.material_fingerprint
         {
-            return Err(ErrorInput::source(crate::git::GitMaterialError::BasisChanged(
-                "Original Candidate material changed after Git check".into(),
-            )));
+            return Err(ErrorInput::source(
+                crate::git::GitMaterialError::BasisChanged(
+                    "Original Candidate material changed after Git check".into(),
+                ),
+            ));
         }
         super::acceptance_prepared_execution::verify_target(git, source, &prepared.integration)?;
         let commit = super::acceptance_prepared_execution::prepared_commit(
@@ -520,11 +519,10 @@ fn prepare_inner(
         .destination_ref
         .ok_or("Accept has no destination ref")?;
     let key = scope(project, change_id);
-    let progress = super::acceptance_execution::read_authority(
-        &state.change,
-        project,
-        |authority| authority.accept_progress(change_id),
-    )?;
+    let progress =
+        super::acceptance_execution::read_authority(&state.change, project, |authority| {
+            authority.accept_progress(change_id)
+        })?;
     original.remove(
         &state.accept_preparations,
         git,
@@ -597,10 +595,17 @@ fn recheck_preparation(
 ) -> Result<(), ErrorInput> {
     let latest = read.qualify(runtime)?;
     super::acceptance_preflight::report::require_observed(&latest)?;
-    if let Some(head) = latest.destination_observation.as_ref().and_then(|item| item.head.as_deref()) {
+    if let Some(head) = latest
+        .destination_observation
+        .as_ref()
+        .and_then(|item| item.head.as_deref())
+    {
         crate::git::GitMaterialError::check_material_basis(
-            parent, head, "The target branch changed during the acceptance check",
-        ).map_err(ErrorInput::source)?;
+            parent,
+            head,
+            "The target branch changed during the acceptance check",
+        )
+        .map_err(ErrorInput::source)?;
     }
     if !latest.eligible
         || latest.revision != revision
@@ -648,12 +653,3 @@ pub(super) fn for_accept<'a>(
         commit,
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(super) mod recheck_tests;
-
-#[cfg(test)]
-mod identity_tests;

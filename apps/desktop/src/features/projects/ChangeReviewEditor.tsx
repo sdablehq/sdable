@@ -137,7 +137,7 @@ export function ChangeReviewEditor({ change, requirements = [], t, onRework, dia
     const zh = t.close === locales["zh-CN"].close;
     return <section className="change-review-inline">
       {fields}
-      {alternatives && <details className="delivery-alternatives">
+      {alternatives && <details className="definition-reference-alternatives">
         <summary>{zh ? "想改动约定，或尝试新方向？" : "Change the agreement or explore another direction?"}</summary>
         <p>{dirty
           ? zh ? "先保存当前意见，再开始讨论。" : "Save the feedback before starting a discussion."

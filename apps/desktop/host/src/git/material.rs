@@ -3,6 +3,7 @@ use super::*;
 pub(super) fn read_working_file(
     workspace: &Path,
     path: &Path,
+    budget: usize,
 ) -> Result<(GitWorkingFile, Option<Vec<u8>>), GitMaterialError> {
     safe_relative_path(path)?;
     let full = workspace.join(path);
@@ -21,37 +22,19 @@ pub(super) fn read_working_file(
         }
         Err(error) => return Err(cleanup_read_failure(error)),
     };
-    let (kind, bytes) = if metadata.file_type().is_symlink() {
-        (
-            "symlink",
-            fs::read_link(full)
-                .map_err(working_entry_read_failure)?
-                .as_os_str()
-                .as_encoded_bytes()
-                .to_vec(),
-        )
-    } else if metadata.is_file() {
-        ("file", fs::read(full).map_err(working_entry_read_failure)?)
-    } else {
-        return Err(GitMaterialError::ReadFailed(
-            "Selected material contains a non-file entry".into(),
-        ));
-    };
-    #[cfg(unix)]
-    let executable = {
-        use std::os::unix::fs::PermissionsExt;
-        kind == "file" && metadata.permissions().mode() & 0o111 != 0
-    };
-    #[cfg(not(unix))]
-    let executable = false;
+    let value = worktree_git::query::working_bytes::<GitMaterialError>(&full, &metadata, budget)
+        .map_err(|e| match e {
+            worktree_git::Error::Io(err) => working_entry_read_failure(err),
+            other => GitMaterialError::from(other),
+        })?;
     Ok((
         GitWorkingFile {
             path: path.into(),
-            kind: kind.into(),
-            digest: exact_material::digest(&bytes),
-            executable,
+            kind: (if value.symlink { "symlink" } else { "file" }).into(),
+            digest: value.digest,
+            executable: value.executable,
         },
-        Some(bytes),
+        value.bytes,
     ))
 }
 
@@ -66,7 +49,7 @@ pub(super) fn working_file(
     workspace: &Path,
     path: &Path,
 ) -> Result<GitWorkingFile, GitMaterialError> {
-    read_working_file(workspace, path).map(|(fact, _)| fact)
+    read_working_file(workspace, path, 0).map(|(fact, _)| fact)
 }
 
 fn material_digest_for_head(head: &str) -> Sha256 {
@@ -98,26 +81,14 @@ impl Operation {
             .head
             .clone()
             .unwrap_or_else(|| "<no-head>".to_string());
-        let diff = if observation.head.is_some() {
-            self.run_git(
-                worktree_path,
-                &[
-                    "diff",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--binary",
-                    "HEAD",
-                    "--",
-                    ".",
-                    ":(exclude).sdable",
-                ],
-            )?
-            .stdout
-        } else {
-            Vec::new()
-        };
         let mut digest = material_digest_for_head(&head);
-        digest.update(diff);
+        if observation.head.is_some() {
+            digest = worktree_git::query::binary_diff(
+                worktree_git::query::Layer::Worktree(Some("HEAD")),
+                Some(".sdable"),
+                |args| self.hash_diff(worktree_path, args, digest),
+            )?;
+        }
         for path in observation
             .tracked_changes
             .iter()
@@ -170,8 +141,17 @@ impl Operation {
         &self,
         workspace: &Path,
     ) -> Result<Vec<GitIndexEntry>, GitMaterialError> {
-        let output = self.run_git(workspace, &["ls-files", "--stage", "-z"])?;
-        parse_index_entries(&output.stdout)
+        worktree_git::query::logical_index(&worktree::Runner(self), workspace)?
+            .into_iter()
+            .map(|entry| {
+                Ok(GitIndexEntry {
+                    path: safe_relative_path(Path::new(&entry.path))?,
+                    mode: entry.mode,
+                    object: entry.object,
+                    stage: entry.stage,
+                })
+            })
+            .collect()
     }
 
     pub(super) fn unmerged_paths(
@@ -179,57 +159,9 @@ impl Operation {
         workspace: &Path,
         paths: &[&str],
     ) -> Result<Vec<PathBuf>, GitMaterialError> {
-        let mut args = vec!["--literal-pathspecs", "ls-files", "--unmerged", "-z", "--"];
-        args.extend_from_slice(paths);
-        let output = self.run_git(workspace, &args)?;
-        let paths = parse_index_entries(&output.stdout)?
+        worktree_git::query::unmerged_paths(&worktree::Runner(self), workspace, paths)?
             .into_iter()
-            .map(|entry| entry.path)
-            .collect::<std::collections::BTreeSet<_>>();
-        Ok(paths.into_iter().collect())
+            .map(|name| safe_relative_path(&name))
+            .collect()
     }
-}
-
-fn parse_index_entries(bytes: &[u8]) -> Result<Vec<GitIndexEntry>, GitMaterialError> {
-    let mut entries = Vec::new();
-    for record in bytes
-        .split(|byte| *byte == 0)
-        .filter(|record| !record.is_empty())
-    {
-        let tab = record
-            .iter()
-            .position(|byte| *byte == b'\t')
-            .ok_or_else(|| {
-                GitMaterialError::ReadFailed("Git index entry has no pathname".into())
-            })?;
-        let mut fields = git_text(&record[..tab])?.split_whitespace();
-        let mode = fields
-            .next()
-            .ok_or_else(|| GitMaterialError::ReadFailed("Git index mode is missing".into()))?;
-        let object = fields
-            .next()
-            .ok_or_else(|| GitMaterialError::ReadFailed("Git index object is missing".into()))?;
-        let stage = fields
-            .next()
-            .and_then(|stage| stage.parse::<u8>().ok())
-            .filter(|stage| *stage <= 3)
-            .ok_or_else(|| GitMaterialError::ReadFailed("Git index stage is invalid".into()))?;
-        if fields.next().is_some()
-            || !valid_oid(object)
-            || !matches!(mode, "100644" | "100755" | "120000" | "160000")
-        {
-            return Err(GitMaterialError::ReadFailed(
-                "Git returned an unsupported index entry".into(),
-            ));
-        }
-        let path = PathBuf::from(git_text(&record[tab + 1..])?);
-        safe_relative_path(&path)?;
-        entries.push(GitIndexEntry {
-            path,
-            mode: mode.into(),
-            object: object.into(),
-            stage,
-        });
-    }
-    Ok(entries)
 }

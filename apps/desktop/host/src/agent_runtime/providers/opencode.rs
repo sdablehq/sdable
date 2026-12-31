@@ -3,6 +3,7 @@ use crate::agent_runtime::acp_profiles::direct_acp_launch_config;
 
 static OPENCODE_PROVIDER: OpenCodeProvider = OpenCodeProvider;
 pub(super) static OPENCODE: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::Prompt,
     acp: &OPENCODE_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
@@ -60,8 +61,9 @@ impl ProviderLocalHooks for OpenCodeProvider {
         session_id: &str,
         prompt: Value,
         meta: Value,
+        admission: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
-        super::opencode_steering::deliver(server, session_id, prompt, meta)
+        super::opencode_steering::deliver(server, session_id, prompt, meta, admission)
     }
 
     fn intercept_native_message(

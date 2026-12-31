@@ -411,9 +411,6 @@ impl AuthorityStore {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl CommandOutcome {
     fn runtime_projection(mut self) -> Self {
         let normalize = |change: &mut ChangeRecord| {

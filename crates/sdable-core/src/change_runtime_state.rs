@@ -267,7 +267,7 @@ pub fn accept_progress_requires_recovery(
             key
         );
         let commit_description = step == AcceptStep::CommitWorktree
-            && ["accept-prepared-commit:v1:", "accept-commit-effect:v1:"]
+            && ["accept-prepared-commit:v1:", "accept-commit-effect:v1:", "accept-prepared-commit:v2:", "accept-commit-effect:v2:"]
                 .iter()
                 .any(|prefix| {
                     receipt
@@ -627,9 +627,3 @@ pub(crate) fn derive_runtime_capabilities(
         },
     }
 }
-
-#[cfg(test)]
-mod deletion_tests;
-
-#[cfg(test)]
-mod cleanup_capability_tests;

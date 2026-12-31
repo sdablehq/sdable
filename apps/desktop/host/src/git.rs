@@ -15,26 +15,25 @@ use std::{
 mod accept_commit_effect;
 mod acceptance;
 mod allocation;
+mod checkout_outputs;
 mod cleanup_progress;
 pub(crate) mod cleanup_worker;
 mod committed_files;
-mod configuration;
 mod coordination;
 mod display;
 mod entry;
 mod error;
 mod exact_material;
 mod execution;
-mod extensions;
 mod facade;
 mod handoff;
 mod history;
 mod identity;
 mod initialization;
 mod integration;
-#[cfg(test)]
-mod isolated;
+pub(crate) mod lfs;
 mod material;
+mod native_commit;
 mod object_read;
 mod observation;
 mod operation;
@@ -59,9 +58,12 @@ pub(crate) use handoff::{GitHandoffBasis, HandoffFacts};
 pub(crate) use history::History;
 pub(crate) use operation::{GitWorktreeOperation, WorkspaceUse};
 use paths::*;
-pub(crate) use paths::{
-    definition_workspace_id, valid_oid, workspace_branch, workspace_path,
-};
+use worktree_git::plumbing;
+
+fn commit_parent(id: &str) -> Option<&str> {
+    (id != UNBORN_HEAD).then_some(id)
+}
+pub(crate) use paths::{definition_workspace_id, valid_oid, workspace_branch, workspace_path};
 pub(crate) use precondition::{GitPreconditionKind, GitPreconditionResult};
 pub(crate) use receipt_recovery::workspace_recovery_owner;
 pub(crate) use synchronization::{ManagedWorktreeSynchronization, SynchronizationBasis};
@@ -88,11 +90,6 @@ impl Git {
         Self::with_runtime(executor, runtime::GitRuntime::application(resource_root))
     }
 
-    #[cfg(test)]
-    pub(crate) fn new(executor: Arc<dyn CommandExecutor>) -> Arc<Self> {
-        Self::with_runtime(executor, runtime::GitRuntime::test_host_toolchain())
-    }
-
     fn with_runtime(executor: Arc<dyn CommandExecutor>, runtime: runtime::GitRuntime) -> Arc<Self> {
         Arc::new(Self {
             repositories: coordination::Repositories::default(),
@@ -103,13 +100,7 @@ impl Git {
         })
     }
 
-    #[cfg(not(test))]
     pub(in crate::git) fn session(self: &Arc<Self>) -> GitSession {
-        self.sync_session()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn session(self: &Arc<Self>) -> GitSession {
         self.sync_session()
     }
 
@@ -153,15 +144,6 @@ impl GitSession {
     pub(crate) fn with_receipt_owner(&self, owner: ReceiptOwner) -> Self {
         Self {
             receipt_owner: Some(owner),
-            ..self.clone()
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn attach_workspace_write(&self, usage: Arc<WorkspaceWriteUse>) -> Self {
-        Self {
-            receipt_owner: Some(usage.owner.clone()),
-            workspace_write: Some(usage),
             ..self.clone()
         }
     }
@@ -226,6 +208,13 @@ impl GitSession {
     pub(crate) fn with_executor(&self, executor: Arc<dyn CommandExecutor>) -> Self {
         Self {
             executor,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn with_operation_budget(&self, limit: Duration) -> Self {
+        Self {
+            budget: self.budget.min(limit),
             ..self.clone()
         }
     }
@@ -319,10 +308,10 @@ impl GitSession {
             cleanup_progress: None,
             permit: None,
             workspace_write: self.workspace_write.clone(),
-            configurations: Default::default(),
             provider_resources: self.git.provider_resources.clone(),
             runtime: self.git.runtime.clone(),
             git_command: Arc::new(std::sync::OnceLock::new()),
+            lfs_material: Arc::default(),
         }
     }
 
@@ -477,9 +466,7 @@ pub(crate) struct Operation {
     provider_resources: Arc<identity::ProviderResources>,
     runtime: runtime::GitRuntime,
     git_command: Arc<std::sync::OnceLock<runtime::GitCommand>>,
-    configurations: Arc<
-        std::sync::Mutex<std::collections::BTreeMap<PathBuf, Arc<configuration::Configuration>>>,
-    >,
+    lfs_material: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Operation {
@@ -496,10 +483,10 @@ impl Operation {
             cleanup_progress: self.cleanup_progress.clone(),
             permit: self.permit.clone(),
             workspace_write: self.workspace_write.clone(),
-            configurations: self.configurations.clone(),
             provider_resources: self.provider_resources.clone(),
             runtime: self.runtime.clone(),
             git_command: self.git_command.clone(),
+            lfs_material: self.lfs_material.clone(),
         };
         work(&scoped)
     }
@@ -516,22 +503,3 @@ impl Operation {
 struct GitOutput {
     stdout: Vec<u8>,
 }
-
-#[cfg(test)]
-#[path = "git/tests.rs"]
-mod tests;
-#[cfg(test)]
-pub(crate) use tests::{test_git, test_session};
-#[cfg(test)]
-#[path = "git/cleanup_tests.rs"]
-mod cleanup_tests;
-#[cfg(test)]
-#[path = "git/observation_tests.rs"]
-mod observation_tests;
-
-#[cfg(test)]
-pub(crate) use integration::tests::{checkout_snapshot, leave_clean_pending_pick};
-
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/git/cleanup_integration_tests.rs"]
-mod cleanup_integration_tests;

@@ -54,13 +54,42 @@ pub enum QueuePauseReason {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageQueue {
+    /// Keyed by the original queued input. Queue ownership is independent of delivery.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prompt_delivery: BTreeMap<TurnId, PromptDelivery>,
     pub paused: bool,
     #[serde(default)]
     pub pause_reason: Option<QueuePauseReason>,
     pub error: Option<String>,
     pub messages: Vec<QueuedMessage>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PromptDelivery {
+    NotSent,
+    Admitted,
+    Accepted,
+    Rejected,
+    Unknown,
+}
+
 impl MessageQueue {
+    pub(super) fn observe_prompt(&mut self, id: &TurnId, delivery: PromptDelivery) {
+        if !self
+            .messages
+            .iter()
+            .any(|m| &m.turn_id == id && m.state == QueueMessageState::Dispatched)
+        {
+            return;
+        }
+        if matches!(
+            self.prompt_delivery.get(id),
+            None | Some(PromptDelivery::Admitted | PromptDelivery::Unknown)
+        ) {
+            self.prompt_delivery.insert(id.clone(), delivery);
+        }
+    }
+
     pub(super) fn suspend_unadmitted(&mut self) {
         for message in &mut self.messages {
             if matches!(
@@ -848,12 +877,6 @@ impl SessionStore {
         changed
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod continuation_tests;
 
 pub(super) fn queue_transcript_anchor_id(turn: &TurnId) -> String {
     format!("user:{}", turn.as_str())

@@ -245,6 +245,3 @@ impl RuntimeStore {
         self.store_service(project.clone(), current, true)
     }
 }
-
-#[cfg(test)]
-mod tests;

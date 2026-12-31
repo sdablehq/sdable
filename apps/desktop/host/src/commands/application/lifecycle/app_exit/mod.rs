@@ -610,6 +610,3 @@ pub(crate) async fn stop_app_work_for_request(
         .await
         .map(|(result, _)| result)
 }
-
-#[cfg(feature = "definition-command-test-support")]
-pub use progress::native_probe as native_release_observation_probe;

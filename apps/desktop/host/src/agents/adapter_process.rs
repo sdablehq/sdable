@@ -117,7 +117,9 @@ impl RegisteredProbe {
             .lock()
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .unwrap_or_default();
-        sdable_core::error::ErrorInput::message(format!("{label} {status}: {output}{stderr}"))
+        let output = super::redact_diagnostic_text(output);
+        let stderr = super::redact_diagnostic_text(&stderr);
+        sdable_core::error::ErrorInput::message(format!("{label} {status}: {output}\n{stderr}"))
     }
 }
 
@@ -234,13 +236,27 @@ pub(crate) async fn launch_login(
                 )
             })
             .unwrap_or_default();
+        // A successful Terminal handoff says nothing about the login.
+        // Wait for the exit status of this invocation, never an old account.
+        let receipt = if matches!(id, "codex" | "claude") {
+            Some(tempfile::tempdir().map_err(ErrorInput::source)?)
+        } else {
+            None
+        };
         command.push_str(&format!(
-            "exec {}",
+            "{} {}",
+            if receipt.is_some() { "if" } else { "exec" },
             shell_quote(&executable.to_string_lossy())
         ));
         for argument in arguments {
             command.push(' ');
             command.push_str(&shell_quote(argument));
+        }
+        if let Some(dir) = &receipt {
+            command.push_str(&format!(
+                "; then echo ok > {0}; else echo failed > {0}; fi",
+                shell_quote(&dir.path().join("status").to_string_lossy())
+            ));
         }
         if id == "pi" {
             command.push_str(" # enter /login in Pi");
@@ -255,26 +271,38 @@ pub(crate) async fn launch_login(
         );
         let mut process = Command::new("osascript");
         process.args(["-e", script, "--", &command]);
-        #[cfg(feature = "native-acceptance-test-support")]
-        if crate::agent_upgrade_probe::TEST_LOGIN
-            .get()
-            .is_some_and(|path| path == executable)
-        {
-            process = Command::new(executable);
-            process.args(arguments);
-        }
         let output = crate::control_plane::process::output_with_timeout_async(
             process,
             Duration::from_secs(30),
             "Agent login Terminal launch",
         )
         .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
+        output.status.success().then_some(()).ok_or_else(|| {
             ErrorInput::message(
-                first_nonempty_line(&output_text(&output))
+                first_nonempty_line(&super::redact_diagnostic_text(&output_text(&output)))
                     .unwrap_or_else(|| "failed to open the Agent login flow".to_string()),
             )
-        });
+        })?;
+        if let Some(dir) = receipt {
+            let deadline = std::time::Instant::now() + Duration::from_secs(300);
+            let path = dir.path().join("status");
+            loop {
+                match std::fs::read_to_string(&path) {
+                    Ok(text) if text.trim() == "ok" => break,
+                    Ok(text) if !text.is_empty() => {
+                        return Err("Agent sign-in failed or was cancelled".into());
+                    }
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(error.into());
+                    }
+                    _ if std::time::Instant::now() >= deadline => {
+                        return Err("Timed out waiting for Agent sign-in".into());
+                    }
+                    _ => tokio::time::sleep(Duration::from_millis(400)).await,
+                }
+            }
+        }
+        return Ok(());
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -284,7 +312,17 @@ pub(crate) async fn launch_login(
         if let Some(node) = node {
             sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)?;
         }
-        command.spawn().map(|_| ()).map_err(ErrorInput::from)
+        let output = crate::control_plane::process::output_with_timeout_async(
+            command,
+            Duration::from_secs(300),
+            "Agent login",
+        )
+        .await?;
+        output
+            .status
+            .success()
+            .then_some(())
+            .ok_or_else(|| "Agent sign-in failed or was cancelled".into())
     }
 }
 
@@ -304,19 +342,6 @@ pub(super) async fn run_probe(
     }
     crate::control_plane::process::output_with_timeout_async(command, PROBE_TIMEOUT, "Agent probe")
         .await
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Synchronous Agent Adapter model discovery runs on its independent blocking worker; standalone version fixtures share this explicit bridge and finite probe I/O remains owned by the async process executor"
-)]
-#[cfg(test)]
-pub(super) fn run_probe_blocking(
-    executable: &Path,
-    args: &[&str],
-    node: Option<&Path>,
-) -> Result<Output, ErrorInput> {
-    tauri::async_runtime::block_on(run_probe(executable, args, node))
 }
 
 #[expect(
@@ -403,35 +428,6 @@ pub(super) fn run_pi_available_models_probe_blocking(
             )));
         }
     }
-}
-
-pub(super) fn run_initialized_json_rpc_probe_blocking(
-    executable: &Path,
-    args: &[&str],
-    initialize: &str,
-    after_initialize: &str,
-    response_id: i64,
-    node: Option<&Path>,
-    budget: ModelDiscoveryBudget,
-) -> Result<String, ErrorInput> {
-    budget.remaining("initialize")?;
-    let mut command = Command::new(executable);
-    command
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(node) = node {
-        sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
-            .map_err(sdable_core::error::ErrorInput::message)?;
-    }
-    run_initialized_json_rpc_command_probe_blocking(
-        command,
-        initialize,
-        after_initialize,
-        response_id,
-        budget,
-    )
 }
 
 pub(crate) fn run_initialized_json_rpc_command_probe_blocking(
@@ -540,10 +536,6 @@ pub(super) fn first_nonempty_line(value: &str) -> Option<String> {
         .find(|line| !line.is_empty())
         .map(str::to_string)
 }
-
-#[cfg(test)]
-#[path = "adapter_process/tests.rs"]
-mod closing_tests;
 
 pub(crate) fn probe_command_failure(stage: &str, output: &Output, timeout: Duration) -> ErrorInput {
     use super::turn_protocol::{TOOL_RESULT_BYTES, project_tool_text};

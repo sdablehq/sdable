@@ -13,6 +13,7 @@ import {
 } from "./candidate.ts";
 import {
   candidateBranchExists,
+  checkoutCandidate,
   checkoutTarget,
   commitCount,
   commitSubjects,
@@ -28,7 +29,8 @@ import {
   renderCandidateBody,
   type CandidateVerification,
 } from "./candidate-body.ts";
-import { bilingualChangelogErrors, extractChangelogSection } from "./changelog.ts";
+import { prepareNotesUpdate, type ReleaseNotesGenerator } from "./release-notes.ts";
+import { releaseChangelogErrors, extractChangelogSection } from "./changelog.ts";
 import { inspectReleaseFramework, type ReleaseFramework, type ReleaseProduct } from "./framework.ts";
 import type { CandidatePullRequests } from "./candidate-github.ts";
 import { augmentReleasePleaseUpdates, readReleaseFile, versionFileUpdates, type ReleaseUpdate } from "./updates.ts";
@@ -42,6 +44,9 @@ export interface ReleaseCandidateEnvironment {
   readonly repository: { readonly owner: string; readonly repo: string };
   readonly pullRequests: CandidatePullRequests;
   readonly buildReleasePleaseCandidate?: (product: ReleaseProduct, baseline: ReleaseBaseline) => Promise<ReleasePleaseCandidate | undefined>;
+  readonly generateNotes?: ReleaseNotesGenerator;
+  readonly requireChinese?: boolean;
+  readonly notesCacheScope?: string;
   readonly log?: (line: string) => void;
   readonly summary?: (markdown: string) => void;
 }
@@ -67,7 +72,7 @@ export interface ReleaseProductVerification extends CandidateVerification {
   readonly changelogSection?: string;
 }
 
-export function verifyReleaseProduct(root: string, productId: string): ReleaseProductVerification {
+export function verifyReleaseProduct(root: string, productId: string, requireChinese = false): ReleaseProductVerification {
   try {
     const framework: ReleaseFramework = inspectReleaseFramework(root, { native: false });
     const product = framework.products.get(productId);
@@ -75,7 +80,7 @@ export function verifyReleaseProduct(root: string, productId: string): ReleasePr
     const changelog = readReleaseFile(root, `${product.root}/CHANGELOG.md`);
     const changelogSection = extractChangelogSection(changelog, product.version);
     const issues = productId === "app" || productId === "connector-catalog"
-      ? bilingualChangelogErrors(changelog, product.version)
+      ? releaseChangelogErrors(changelog, product.version, requireChinese)
       : changelogSection ? [] : [`缺少 ${product.version} 版本段落`];
     const failures = issues.map(issue => `${product.root}/CHANGELOG.md: ${issue}`);
     return {
@@ -163,16 +168,26 @@ export async function prepareReleaseCandidates(env: ReleaseCandidateEnvironment)
       } else {
         updates = releasePlease ? augmentReleasePleaseUpdates(product, releasePlease.version, releasePlease.updates) : [];
       }
+      const branchInput = { root: env.root, branch, product: id, targetRef: env.targetRef, targetSha };
+      const state = checkoutCandidate(branchInput);
+      const path = `${product.root}/CHANGELOG.md`;
+      const index = updates.findIndex(update => update.path === path);
+      let notesKey: string | undefined;
+      if (version && index >= 0 && !state.manualPaths.has(path)) {
+        const targetContent = fileAtRef(env.root, targetSha, path);
+        if (targetContent === undefined) throw new Error(`无法读取 ${path}`);
+        const key = state.active?.notesKey;
+        const notes = await prepareNotesUpdate({
+          product: id, version, targetContent, update: updates[index]!, generate: env.generateNotes,
+          cacheScope: env.notesCacheScope, cached: key ? { key, content: readReleaseFile(env.root, path) } : undefined,
+        });
+        updates[index] = notes;
+        notesKey = notes.notesKey;
+      }
       const prepared = prepareCandidateBranch({
-        root: env.root,
-        branch,
-        product: id,
-        targetRef: env.targetRef,
-        targetSha,
-        updates,
-        ...(version ? { version } : {}),
-      });
-      const verification = verifyReleaseProduct(env.root, id);
+        ...branchInput, updates, notesKey, ...(version ? { version } : {}),
+      }, state);
+      const verification = verifyReleaseProduct(env.root, id, env.requireChinese);
       const effectiveVersion = currentVersion(env.root, product);
       const changelog = readReleaseFile(env.root, `${product.root}/CHANGELOG.md`);
       const changelogSection = extractChangelogSection(changelog, effectiveVersion);

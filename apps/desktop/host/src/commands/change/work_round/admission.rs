@@ -1,13 +1,6 @@
 use super::*;
 use sdable_core::session::{AgentTrigger, SessionEvent, SessionEventKind, SessionMessageSource};
 
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) struct WorkerAdmissionBarrier {
-    pub command: String,
-    pub entered: std::sync::mpsc::Sender<()>,
-    pub proceed: tokio::sync::Notify,
-}
-
 #[derive(Debug)]
 pub(crate) struct DispatchPaused;
 impl std::fmt::Display for DispatchPaused {

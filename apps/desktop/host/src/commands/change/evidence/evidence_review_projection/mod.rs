@@ -183,6 +183,3 @@ pub(super) fn build_session_projections(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

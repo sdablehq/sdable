@@ -403,6 +403,3 @@ pub(crate) fn publish_staged_with(
         ErrorInput::from(error).context(detail)
     })
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

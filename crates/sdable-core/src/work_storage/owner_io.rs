@@ -7,10 +7,6 @@ use super::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordSelection {
-    #[cfg(any(test, feature = "test-support"))]
-    Project,
-    #[cfg(any(test, feature = "test-support"))]
-    Actions,
     GateConfiguration,
     Change(ChangeId),
     Action(ActionExecutionId),

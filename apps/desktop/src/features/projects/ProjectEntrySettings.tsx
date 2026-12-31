@@ -1,3 +1,4 @@
+import { ProjectResources } from "../settings/ProjectResources";
 import { useState } from "react";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
 import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
@@ -47,6 +48,9 @@ export function ProjectEntrySettings({
   const selectedProject = model.project.selectedProject;
   const targetRefOptions = model.project.targetRefOptions;
   return <SettingsWorkspace t={t} section={section}>
+    {section === "resources" && <div className="settings-pane">{selectedProject
+      ? <ProjectResources key={selectedProject.id} projectId={selectedProject.id} locale={locale} />
+      : <p>{locale==="zh-CN" ? "请先选择项目。" : "Choose a project first."}</p>}</div>}
     {section === "general" && <div className="settings-pane settings-pane--general">
       <SettingsGroup title={t.language}><div className="settings-preference-row"><div className="settings-segmented" role="group" aria-label={t.language}><button type="button" className={locale === "zh-CN" ? "active" : ""} onClick={() => setLocale("zh-CN")}>{t.languageZh}</button><button type="button" className={locale === "en-US" ? "active" : ""} onClick={() => setLocale("en-US")}>{t.languageEn}</button></div></div></SettingsGroup>
       {isDesktopShellAvailable() && <VoiceSettingsPanel t={t} />}

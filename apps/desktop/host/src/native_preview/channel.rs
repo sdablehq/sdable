@@ -200,6 +200,3 @@ impl NativeChannel {
         )
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

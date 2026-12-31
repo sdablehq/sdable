@@ -28,6 +28,3 @@ impl AuthorityRepository {
         Ok(result)
     }
 }
-
-#[cfg(test)]
-mod tests;

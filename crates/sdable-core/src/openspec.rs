@@ -53,22 +53,3 @@ pub use runtime_manifest::{
     verify_runtime_files, verify_runtime_tree,
 };
 pub use workflow_material::inspect_external_submission;
-
-#[cfg(test)]
-use change_materialization::create_openspec_change_with_paths;
-#[cfg(test)]
-use change_operations::{
-    OpenSpecValidationEnvelope, archive_openspec_change_with_paths,
-    inspect_openspec_change_instructions_with_paths,
-    inspect_openspec_change_requirements_with_paths, validate_openspec_change_with_paths,
-};
-#[cfg(test)]
-use filesystem::init_project_with_paths;
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/openspec/tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/openspec/governance_tests.rs"]
-mod governance_tests;

@@ -24,8 +24,8 @@
 在仓库根目录生成并核对 SVG。将源文件和生成结果一起提交。
 
 ```sh
-node quality/tools/export-readme-banner.ts
-node quality/tools/export-readme-banner.ts --check
+node assets/brand/terrain/export-readme-banner.ts
+node assets/brand/terrain/export-readme-banner.ts --check
 ```
 
 导出会用 Chromium 将侧栏 SVG 渲染为 744 × 180 的透明贴图，并更新兼容版 `docs/assets/readme-banner.png`。仅调整侧栏时可加 `--workspace-only` 跳过 README 截图。侧栏收展时只改变贴图透明度和裁切范围，避免 WebKit 重绘线稿。

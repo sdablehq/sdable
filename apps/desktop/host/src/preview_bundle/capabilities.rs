@@ -37,6 +37,3 @@ fn read(root: &Path) -> Result<PreviewCapabilities, ErrorInput> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

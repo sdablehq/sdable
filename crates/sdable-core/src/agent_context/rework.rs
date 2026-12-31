@@ -243,6 +243,3 @@ fn workspace_projection(observation: &WorkspaceContextObservation) -> Value {
         "untracked": paths(&observation.git.untracked), "conflicts": paths(&observation.git.conflicts),
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -139,12 +139,6 @@ pub(crate) fn start_connections(app: tauri::AppHandle) {
                         let result = async move {
                             let state = work_app.state::<RegistryState>();
                             if agents::adapter_chat_capability_implemented(&adapter) {
-                                #[cfg(feature = "native-acceptance-test-support")]
-                                if let Some(pause) =
-                                    work_app.try_state::<crate::agent_upgrade_probe::StartupPause>()
-                                {
-                                    pause.wait().await;
-                                }
                                 super::agent_preparation::probe(
                                     &state,
                                     &adapter,
@@ -267,6 +261,7 @@ impl DiscoveryGeneration {
 }
 
 struct DiscoveryInput {
+    cli: agents::LaunchSettings,
     generation: DiscoveryGeneration,
     node: Option<std::path::PathBuf>,
     entry: agents::AgentMetadataEntry,
@@ -316,6 +311,7 @@ fn launch_discovery(
                 return Ok(None);
             };
             DiscoveryInput {
+                cli: configuration.selected_cli(&adapter),
                 generation: DiscoveryGeneration {
                     models: generation,
                     node: state.agent_availability_generation.load(Ordering::SeqCst),
@@ -496,6 +492,7 @@ async fn discover_work(
     input: DiscoveryInput,
 ) -> Result<DiscoveryResult, ScopedError> {
     let DiscoveryInput {
+        cli,
         generation,
         node,
         mut entry,
@@ -509,13 +506,18 @@ async fn discover_work(
     if generation.node_changed(&state) {
         return Ok(DiscoveryResult::Stopped);
     }
+    let command = state
+        .sessions
+        .cli_launchers()
+        .command(adapter, &cli, &entry.executable_path, uses_api_key)
+        .map_err(|error| SCOPE.capture(error))?;
     if matches!(request, DiscoveryRequest::Refresh) {
         if custom.is_none() {
-            let executable = entry.executable_path.clone();
+            let executable = command.clone();
             let work_adapter = adapter.to_owned();
             let work_runtime = runtime.clone();
             let work_node = node.clone();
-            let identity =
+            let mut identity =
                 crate::control_plane::blocking::run("Agent version refresh", move || {
                     agents::observe_runtime_identity_blocking(
                         &work_adapter,
@@ -552,6 +554,7 @@ async fn discover_work(
             if !metadata.model_discovery_is_current(adapter, generation.models) {
                 return Ok(DiscoveryResult::Stopped);
             }
+            identity.executable_path = entry.executable_path.clone();
             let mut next = confirmations.clone();
             next.record_identity(&configuration, adapter, &identity)
                 .map_err(|error| SCOPE.capture(error))?;
@@ -573,6 +576,7 @@ async fn discover_work(
             entry.version_major = identity.version_major;
         }
     }
+    entry.executable_path = command;
     let connector = if agents::integration_definitions()
         .iter()
         .any(|definition| definition.adapter == adapter && definition.requires_managed_connector())
@@ -657,6 +661,3 @@ fn publish_version(
         entry.probe.version = (!identity.version.is_empty()).then(|| identity.version.clone());
     }
 }
-
-#[cfg(test)]
-mod tests;

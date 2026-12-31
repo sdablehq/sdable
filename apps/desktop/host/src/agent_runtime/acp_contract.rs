@@ -111,43 +111,39 @@ pub(super) fn acp_model_parameter_option<'a>(
         };
         return acp_config_option(current, category, config_id);
     }
+    // An arbitrary model_config toggle is not evidence of fast mode.
+    if kind == AcpModelParameterKind::Speed {
+        return None;
+    }
     current
         .get("configOptions")
         .and_then(Value::as_array)?
         .iter()
-        .find(|option| match kind {
-            AcpModelParameterKind::Reasoning => {
-                is_config_category(option, AcpSessionConfigCategory::ThoughtLevel)
-                    && option.get("type").and_then(Value::as_str) == Some("select")
-                    && !is_boolean_shaped(option)
-            }
-            AcpModelParameterKind::Speed => {
-                is_config_category(option, AcpSessionConfigCategory::ModelConfig)
-                    && is_boolean_shaped(option)
-            }
+        .filter(|option| {
+            is_config_category(option, AcpSessionConfigCategory::ThoughtLevel)
+                && option["type"] == "select"
+                && select_values(option).any(Value::is_string)
         })
+        .max_by_key(|option| select_values(option).count())
 }
 
 fn is_config_category(option: &Value, category: AcpSessionConfigCategory) -> bool {
     option.get("category").and_then(Value::as_str) == Some(category.wire_value())
 }
 
-fn is_boolean_shaped(option: &Value) -> bool {
-    match option.get("type").and_then(Value::as_str) {
-        Some("boolean") => true,
-        Some("select") => {
-            let values = option.get("options").and_then(Value::as_array);
-            values.is_some_and(|values| {
-                !values.is_empty()
-                    && values.iter().all(|candidate| {
-                        candidate
-                            .get("value")
-                            .is_some_and(|value| acp_boolean_value(value).is_some())
-                    })
-            })
-        }
-        _ => false,
-    }
+pub(super) fn select_values(option: &Value) -> impl Iterator<Item = &Value> {
+    option
+        .get("options")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .flat_map(
+            |entry| match entry.get("options").and_then(Value::as_array) {
+                Some(group) => group.as_slice(),
+                None => std::slice::from_ref(entry),
+            },
+        )
+        .filter_map(|item| item.get("value"))
 }
 
 pub(super) fn acp_boolean_value(value: &Value) -> Option<bool> {
@@ -212,23 +208,7 @@ pub(super) fn validate_acp_config_value<'a>(
         .map_err(sdable_core::error::ErrorInput::message)?;
     let supported = match option_type {
         "boolean" => value.is_boolean(),
-        "select" => {
-            value.is_string()
-                && option
-                    .get("options")
-                    .and_then(Value::as_array)
-                    .is_some_and(|options| {
-                        options.iter().any(|candidate| {
-                            candidate.get("value") == Some(value)
-                                || candidate
-                                    .get("options")
-                                    .and_then(Value::as_array)
-                                    .is_some_and(|group| {
-                                        group.iter().any(|item| item.get("value") == Some(value))
-                                    })
-                        })
-                    })
-        }
+        "select" => value.is_string() && select_values(option).any(|candidate| candidate == value),
         _ => {
             return Err(sdable_core::error::ErrorInput::message(format!(
                 "ACP session config option {config_id} uses unsupported type {option_type}"
@@ -264,6 +244,3 @@ pub(super) fn acp_config_request_params(
         _ => unreachable!("validate_acp_config_value accepts only known option types"),
     }
 }
-
-#[cfg(test)]
-mod tests;

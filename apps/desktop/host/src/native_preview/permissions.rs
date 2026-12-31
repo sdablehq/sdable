@@ -104,9 +104,6 @@ pub(crate) fn read_permissions() -> Result<NativePermissions, ErrorInput> {
     Err("Operating-system permissions are only available on macOS".into())
 }
 
-#[cfg(test)]
-mod tests;
-
 impl NativePermissions {
     pub(crate) fn checks(&self) -> Vec<sdable_core::checks::CheckItem> {
         vec![

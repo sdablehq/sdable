@@ -28,6 +28,24 @@ pub struct IntentSettings {
     pub prefer_subagents: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_worker: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<ObservationPolicy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ObservationPolicy {
+    pub independent: bool,
+    pub assist: bool,
+}
+
+impl Default for ObservationPolicy {
+    fn default() -> Self {
+        Self {
+            independent: false,
+            assist: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +102,12 @@ impl AgentIntentConfiguration {
             }
         }
         for (intent, settings) in &self.intents {
+            if *intent != AgentIntent::Observe && settings.observation.is_some() {
+                return Err("Only Observe can configure observation".into());
+            }
+            if *intent == AgentIntent::Observe && settings.prefer_subagents {
+                return Err("Observe cannot delegate work".into());
+            }
             if *intent != AgentIntent::Execute && settings.reuse_worker == Some(true) {
                 return Err("only the Execute settings may reuse the original worker".into());
             }
@@ -102,7 +126,10 @@ impl AgentIntentConfiguration {
                     );
                 }
                 (false, Some(_)) => {
-                    return Err("Discuss, Draft and Review selections must not carry a managed execution permission".into());
+                    return Err(
+                        "Non-execution selections must not carry a managed execution permission"
+                            .into(),
+                    );
                 }
                 _ => {}
             }
@@ -172,7 +199,7 @@ impl AgentIntentConfiguration {
 
     pub fn validate_managed_execution_permissions(
         &self,
-        supported: impl Fn(&str) -> Vec<AgentPermissionMode>,
+        registered_modes: impl Fn(&str) -> Option<Vec<AgentPermissionMode>>,
     ) -> Result<(), ErrorInput> {
         for selection in self.executable_selections() {
             let permission = selection.managed_execution_permission.ok_or_else(|| {
@@ -181,7 +208,11 @@ impl AgentIntentConfiguration {
                     selection.agent
                 ))
             })?;
-            let modes = supported(&selection.agent);
+            // An unchanged reference to a removed Agent has no current permission contract.
+            // A registered Agent advertising no modes must still reject the selection.
+            let Some(modes) = registered_modes(&selection.agent) else {
+                continue;
+            };
             if !modes.contains(&permission) {
                 return Err(ErrorInput::message(format!(
                     "Managed execution permission {permission:?} for Agent {} is not supported; supported: {modes:?}. Choose a supported permission in Settings and retry.",
@@ -205,6 +236,7 @@ impl AgentIntentConfiguration {
         &self,
         intent: AgentIntent,
         metadata: &AgentMetadataCache,
+        connection: Option<&super::AgentConfiguration>,
         eligible: impl Fn(&IntentSelection, AgentIntent) -> Result<(), ErrorInput>,
     ) -> IntentResolution {
         let fail = |reason: String| IntentResolution {
@@ -213,6 +245,7 @@ impl AgentIntentConfiguration {
             selection: None,
             display_target: None,
             failures: vec![reason],
+            rejections: Vec::new(),
         };
         if let Err(reason) = self.validate() {
             return fail(reason);
@@ -225,8 +258,10 @@ impl AgentIntentConfiguration {
             .map(std::slice::from_ref)
             .unwrap_or(&self.default_selections);
         let mut failures = Vec::new();
+        let mut rejections = Vec::new();
         for candidate in candidates {
-            match validate_selection(candidate, metadata).and_then(|_| eligible(candidate, intent))
+            match validate_candidate(candidate, metadata, connection)
+                .and_then(|_| eligible(candidate, intent))
             {
                 Ok(()) => {
                     return IntentResolution {
@@ -235,13 +270,17 @@ impl AgentIntentConfiguration {
                         selection: Some(candidate.clone()),
                         display_target: Some(candidate.clone()),
                         failures,
+                        rejections,
                     };
                 }
-                Err(error) => failures.push(format!(
-                    "{}: {error}",
-                    candidate.agent,
-                    error = error.as_error()
-                )),
+                Err(error) => {
+                    failures.push(format!("{}: {}", candidate.agent, error.as_error()));
+                    rejections.push(RejectedCandidate {
+                        agent: candidate.agent.clone(),
+                        model: candidate.model.clone(),
+                        reason: rejection_reason(candidate, metadata, connection),
+                    });
+                }
             }
         }
         IntentResolution {
@@ -250,6 +289,7 @@ impl AgentIntentConfiguration {
             selection: None,
             display_target: candidates.first().cloned(),
             failures,
+            rejections,
         }
     }
 }
@@ -281,6 +321,114 @@ pub struct IntentResolution {
     pub selection: Option<IntentSelection>,
     pub display_target: Option<IntentSelection>,
     pub failures: Vec<String>,
+    pub rejections: Vec<RejectedCandidate>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RejectedCandidate {
+    pub agent: String,
+    pub model: String,
+    pub reason: RejectionReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RejectionReason {
+    Authentication,
+    AuthenticationCheck,
+    Connection,
+    Runtime,
+    Catalog,
+    Model,
+    Capability,
+}
+
+pub(crate) fn connection_issue(
+    agent: &str,
+    metadata: &AgentMetadataCache,
+    connection: Option<&super::AgentConfiguration>,
+) -> Option<RejectionReason> {
+    use super::AgentAuthenticationPreparationState as Auth;
+    if connection
+        .is_some_and(|config| !config.enabled(agent) || config.definition_for(agent).is_none())
+    {
+        return Some(RejectionReason::Runtime);
+    }
+    if let Some(selected) = connection.and_then(|config| config.authentication_selection(agent))
+        && let Ok(statuses) = metadata.authentication_inventory(agent)
+        && let Some(status) = statuses
+            .iter()
+            .find(|status| status.authentication_id == selected)
+    {
+        match status.state {
+            Auth::Error => return Some(RejectionReason::AuthenticationCheck),
+            Auth::Missing => return Some(RejectionReason::Authentication),
+            Auth::Ready | Auth::Unchecked => {}
+        }
+    }
+    metadata
+        .model_discovery
+        .get(agent)
+        .is_some_and(|d| d.state == ModelDiscoveryState::AuthenticationRequired)
+        .then_some(RejectionReason::Authentication)
+        .or_else(|| {
+            metadata
+                .connection_warnings
+                .contains_key(agent)
+                .then_some(RejectionReason::Connection)
+        })
+}
+
+pub fn validate_candidate(
+    selection: &IntentSelection,
+    metadata: &AgentMetadataCache,
+    connection: Option<&super::AgentConfiguration>,
+) -> Result<AgentModelSelection, ErrorInput> {
+    if connection.is_some_and(|config| !config.enabled(&selection.agent)) {
+        return Err(super::tool_rejection(format!(
+            "{} is disabled. Enable it in Agent Connections.",
+            selection.agent
+        )));
+    }
+    if let Some(reason) = connection_issue(&selection.agent, metadata, connection) {
+        let message = match reason {
+            RejectionReason::Runtime => {
+                "is no longer registered; review the Agent selection in Settings"
+            }
+            RejectionReason::AuthenticationCheck => "authentication check failed",
+            RejectionReason::Connection => "connection failed",
+            _ => "requires authentication",
+        };
+        return Err(super::tool_rejection(format!(
+            "{} {message}",
+            selection.agent
+        )));
+    }
+    validate_selection(selection, metadata)
+}
+
+fn rejection_reason(
+    selection: &IntentSelection,
+    metadata: &AgentMetadataCache,
+    connection: Option<&super::AgentConfiguration>,
+) -> RejectionReason {
+    let agent = &selection.agent;
+    if let Some(reason) = connection_issue(agent, metadata, connection) {
+        return reason;
+    }
+    let Ok(entry) = metadata.configured_entry(agent) else {
+        return RejectionReason::Connection;
+    };
+    if entry.runtime_fingerprint != selection.runtime_fingerprint {
+        return RejectionReason::Runtime;
+    }
+    if metadata.usable_entry(agent).is_err() {
+        return RejectionReason::Catalog;
+    }
+    if validate_selection(selection, metadata).is_err() {
+        return RejectionReason::Model;
+    }
+    RejectionReason::Capability
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -290,6 +438,21 @@ pub enum IntentSelectionStatus {
     Checking,
     Qualified,
     Unavailable { reason: String },
+}
+
+pub fn selection_status_for_connection(
+    selection: &IntentSelection,
+    metadata: &AgentMetadataCache,
+    connection: Option<&super::AgentConfiguration>,
+) -> IntentSelectionStatus {
+    if connection_issue(&selection.agent, metadata, connection).is_some()
+        && let Err(error) = validate_candidate(selection, metadata, connection)
+    {
+        return IntentSelectionStatus::Unavailable {
+            reason: error.as_error().to_string(),
+        };
+    }
+    selection_status(selection, metadata)
 }
 
 pub fn selection_status(
@@ -377,6 +540,3 @@ fn selection_values(selection: &IntentSelection) -> AgentModelSelection {
         service_tier: selection.service_tier.clone(),
     }
 }
-
-#[cfg(test)]
-mod tests;

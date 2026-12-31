@@ -25,6 +25,7 @@ impl Operation {
         require_clean: bool,
     ) -> Result<ResetBasis, GitMaterialError> {
         let target = self.list_tree(workspace, commit, true)?;
+        self.check_tree_filters(workspace, commit, &target)?;
         let content = self.stable_reset_content(workspace, branch, head, &target, require_clean)?;
         Ok(ResetBasis { target, content })
     }
@@ -92,6 +93,17 @@ impl Operation {
     ) -> Result<CheckoutContent, GitMaterialError> {
         let before = self.observe_reset_stage(workspace, branch, head, require_clean)?;
         let index = self.logical_index(workspace)?;
+        // reset --hard can overwrite untracked paths that obstruct its tree.
+        let outputs = self.untracked_outputs(workspace)?;
+        if outputs.iter().any(|p| {
+            target.iter().any(|entry| {
+                entry.path.starts_with(p) || (entry.kind != "tree" && p.starts_with(&entry.path))
+            })
+        }) {
+            return Err(preparation_error(
+                "The accepted tree would overwrite a checkout output",
+            ));
+        }
         let mut paths = BTreeSet::new();
         for path in index
             .iter()

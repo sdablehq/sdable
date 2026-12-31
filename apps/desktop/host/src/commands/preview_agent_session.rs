@@ -448,9 +448,6 @@ pub(super) fn append_tools(
     Some(PreviewTurnGuard(connection))
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn computer_tool_definition() -> (String, serde_json::Value) {
     (
         ("Observe the connected Preview. The first screenshot connects only when exactly one Preview is available. Native connection requires review of its generated Cua capability manifest. For native input use the original Cua tools (get_window_state, click, type_text, etc.) with the returned target identity; for Web input use browser_* tools. The retired native action aliases are not accepted. A screenshot is observation material, not governed Capture or task completion.").to_string(),

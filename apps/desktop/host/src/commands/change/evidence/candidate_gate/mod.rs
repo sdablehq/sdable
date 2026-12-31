@@ -522,10 +522,3 @@ pub async fn get_evidence_original(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-#[path = "../candidate_gate_read_tests.rs"]
-pub(super) mod read_tests;

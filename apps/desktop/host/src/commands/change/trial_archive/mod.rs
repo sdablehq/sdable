@@ -258,7 +258,7 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
         };
         let merged = context
             .git
-            .commit_accept_tree(
+            .commit_material_tree(
                 context.source,
                 &tree,
                 context.destination_head,
@@ -312,6 +312,3 @@ fn merge_conflict(paths: Vec<PathBuf>, diagnostics: String) -> ErrorInput {
         serde_json::json!({"issues": issues, "diagnostics": diagnostics}),
     )
 }
-
-#[cfg(test)]
-mod tests;

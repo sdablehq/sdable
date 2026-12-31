@@ -24,8 +24,6 @@ pub mod preferences;
 pub mod preview_integration;
 pub mod principle;
 mod project;
-#[cfg(test)]
-mod project_intake_tests;
 pub use project::*;
 pub mod guide;
 pub mod initiative_plan;

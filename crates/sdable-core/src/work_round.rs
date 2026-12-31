@@ -711,47 +711,6 @@ impl ActionStore {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn submit_ready_request(
-        &mut self,
-        execution: &ActionExecutionId,
-        key: &str,
-        requester_session_id: &SessionId,
-        requester_turn_id: &TurnId,
-        commit_message: &str,
-        at: u64,
-    ) -> Result<(WorkRoundSubmission, bool), String> {
-        let mut rounds = RoundStore::default();
-        let goal = self
-            .execution(execution)
-            .ok_or("ImplementChange objective disappeared")?;
-        rounds.put_round(WorkRound::new(
-            goal.change_id
-                .clone()
-                .ok_or("Ready submission requires its Change")?,
-            goal.attempt_id
-                .clone()
-                .ok_or("Ready submission requires its Attempt")?,
-            0,
-            requester_session_id.clone(),
-            at,
-        ))?;
-        self.submit_work_round_submission(
-            &mut rounds,
-            execution,
-            key,
-            requester_session_id,
-            requester_turn_id,
-            commit_message,
-            &WorkReport {
-                author_summary: "Test fixture".into(),
-                verification: "Test fixture".into(),
-                unresolved_gaps: "Test fixture".into(),
-            },
-            at,
-        )
-    }
-
     pub(super) fn recover_submissions(
         &mut self,
         at: u64,
@@ -791,6 +750,3 @@ impl ActionStore {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

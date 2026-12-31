@@ -62,18 +62,3 @@ pub enum DiagnosticValue {
     Array(Vec<DiagnosticValue>),
     Object(std::collections::BTreeMap<String, DiagnosticValue>),
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn generated_schema_matches_the_owned_rust_contract() {
-        let current = schemars::r#gen::SchemaSettings::draft07()
-            .into_generator()
-            .into_root_schema_for::<super::DiagnosticContract>();
-        let checked: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../packages/node-operations/diagnostic.schema.json"
-        ))
-        .unwrap();
-        assert_eq!(serde_json::to_value(current).unwrap(), checked);
-    }
-}

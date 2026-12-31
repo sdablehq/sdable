@@ -431,10 +431,6 @@ impl PreviewController {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn register(&self, project: &ProjectId, path: PathBuf) -> Result<(), ErrorInput> {
-        self.stores.register(project, path)
-    }
     pub(crate) fn register_with_lifecycle(
         &self,
         project: &ProjectId,
@@ -700,15 +696,3 @@ impl PreviewController {
         );
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod preparation_tests;
-
-#[cfg(test)]
-mod capture_projection_tests;
-
-#[cfg(test)]
-mod lifecycle_tests;

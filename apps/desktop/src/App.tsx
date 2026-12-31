@@ -1,3 +1,5 @@
+import { IncidentObserver } from "./features/actions/CrashReports";
+import { ResourceRecovery } from "./features/settings/ProjectResources";
 import { StorageMaintenance } from "./features/projects/StorageMaintenance";
 import { applicationStore, type ApplicationUpdate, type ApplicationData } from "./state/application/applicationStore";
 import { publishRegisteredProject } from "./state/application/projectRegistry";
@@ -488,6 +490,7 @@ export default function App() {
         selectedProject={visibleProject} onProjectSelected={selectProject} onReturnProject={projectReturn.beginProjectReturn} openingIdentity={visibleProject && openingMatches ? opening?.identity : null}
         onOpeningRead={reportOpeningRead} />}
       </div>
+      {desktop && applicationReady && <IncidentObserver locale={locale} />}
       {updateProgressVisible && <ProgressDialog title={updateCloseTitle} busy={!updateReturnVisible}
         closeLabel={t.close} dismissible={false} onClose={() => {}}
         actions={updateReturnVisible && <ActionButton purpose="assist" onClick={() => void returnFromUpdate()}>{t.appExitCancel}</ActionButton>}>
@@ -542,6 +545,7 @@ export default function App() {
         {canCorrectOpeningRuntime && <OpeningNodeSettings key={opening?.identity.attempt} t={t} />}
         {activePreparation?.error && <ErrorProjection error={activePreparation.error} />}
         {openingFailures[0] && <ErrorProjection error={openingFailures[0].result.error} />}
+        {openingFailures.length > 0 && selectedProject?.available && projectReady && <ResourceRecovery key={selectedProject.id} projectId={selectedProject.id} locale={locale} />}
         {openingFailures.length > 1 && <details className="project-opening-more-errors"><DisclosureSummary>{t.projectOpeningMoreErrors(openingFailures.length - 1)}</DisclosureSummary>
           {openingFailures.slice(1).map(({ read, result }) => <ErrorProjection key={read} error={result.error} />)}
         </details>}

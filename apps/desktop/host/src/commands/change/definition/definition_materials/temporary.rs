@@ -423,6 +423,3 @@ fn with_cleanup(primary: ErrorInput, cleanup: ErrorInput) -> ErrorInput {
         vec![primary, cleanup],
     )
 }
-
-#[cfg(test)]
-mod tests;

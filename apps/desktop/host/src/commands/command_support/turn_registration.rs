@@ -56,32 +56,6 @@ pub(in crate::commands) trait AgentTurnRegistrationState {
     ) -> Result<Option<sdable_core::session::IntentPromptSnapshot>, ErrorInput> {
         Ok(None)
     }
-    #[cfg(test)]
-    fn require_review_request(
-        &self,
-        session: &sdable_core::session::AgentSession,
-        _basis: Option<&ReviewAdmissionBasis>,
-        turn: &sdable_core::session::TurnId,
-    ) -> Result<(), ErrorInput> {
-        let sessions = self.sessions().lock(&session.project_id)?;
-        let path = sessions.path().to_path_buf();
-        let repository = sdable_core::authority_storage::AuthorityRepository::open_project(
-            &path,
-            &session.project_id,
-        )?;
-        let basis = repository
-            .evidence_for_change(
-                &session.project_id,
-                &session.change_id().ok_or("Reviewer has no Change")?.clone(),
-            )?
-            .review_for_session(&session.id)
-            .ok_or("Reviewer has no persisted request binding")?
-            .input
-            .material_basis
-            .clone();
-        require_review_dispatch(&repository, session, &basis, turn)
-    }
-    #[cfg(not(test))]
     fn require_review_request(
         &self,
         session: &sdable_core::session::AgentSession,

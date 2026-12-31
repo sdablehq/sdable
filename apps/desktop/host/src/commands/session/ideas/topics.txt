@@ -1,0 +1,1 @@
+Choose one clear continuing discussion direction, or set action to null. Prefer a matching existing direction: return its numeric topicId and members. Only for a new direction, return title, summary and members in the language of the points. Members are the numeric pointId values of the selected points. Preserve uncertainty. Do not invent consensus.

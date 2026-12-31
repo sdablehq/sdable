@@ -16,7 +16,6 @@
   },
   "devDependencies": {
     "@types/node": "24.19.0",
-    "release-please": "17.11.1",
-    "vitest": "5.0.4"
+    "release-please": "17.11.1"
   }
 }

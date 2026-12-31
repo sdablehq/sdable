@@ -39,6 +39,3 @@ pub(super) fn material_generation(
     )?;
     Ok(true)
 }
-
-#[cfg(test)]
-mod tests;

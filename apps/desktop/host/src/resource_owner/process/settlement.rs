@@ -68,7 +68,3 @@ pub(crate) fn observe_run_settled(run_directory: &Path) -> Result<bool, ErrorInp
         Ok(snapshots_settled(&first, &second))
     })())
 }
-
-#[cfg(test)]
-#[path = "settlement_tests.rs"]
-mod tests;

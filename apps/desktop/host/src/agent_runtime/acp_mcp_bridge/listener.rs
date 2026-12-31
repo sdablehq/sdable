@@ -8,16 +8,12 @@ use tokio::sync::oneshot;
 
 type Accepted = std::io::Result<(tokio::net::TcpStream, SocketAddr)>;
 type Routes = Arc<Mutex<BTreeMap<String, Weak<BridgeRoute>>>>;
-#[cfg(test)]
-pub(super) type InjectedFailure = (std::io::Error, mpsc::Sender<()>);
 
 #[derive(Debug)]
 pub(in crate::agent_runtime) struct ProviderMcpListener {
     pub(super) endpoint: String,
     routes: Routes,
     owner: Arc<BridgeThreads>,
-    #[cfg(test)]
-    failure: Mutex<Option<oneshot::Sender<InjectedFailure>>>,
 }
 
 #[derive(Debug)]
@@ -39,8 +35,6 @@ impl ProviderMcpListener {
         let routes = Routes::default();
         let worker_routes = Arc::clone(&routes);
         let (shutdown, stopped) = oneshot::channel();
-        #[cfg(test)]
-        let (failure, injected) = oneshot::channel();
         owner.install_shutdown(shutdown);
         let runtime = tauri::async_runtime::handle();
         let listener_owner = Arc::clone(&owner);
@@ -52,8 +46,6 @@ impl ProviderMcpListener {
                     listener,
                     &worker_routes,
                     stopped,
-                    #[cfg(test)]
-                    injected,
                 ));
                 if let Err(error) = result {
                     let failure = sdable_core::error::ErrorScope::named("agentTransportFailed")
@@ -73,8 +65,6 @@ impl ProviderMcpListener {
             endpoint,
             routes,
             owner,
-            #[cfg(test)]
-            failure: Mutex::new(Some(failure)),
         }))
     }
 
@@ -115,24 +105,6 @@ impl ProviderMcpListener {
             self.owner.close_until(deadline)
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn close(&self) -> Result<(), ErrorInput> {
-        self.owner.close()
-    }
-
-    #[cfg(test)]
-    pub(super) fn fail_for_test(&self, error: std::io::Error) {
-        let (observed, received) = mpsc::channel();
-        self.failure
-            .lock()
-            .unwrap()
-            .take()
-            .unwrap()
-            .send((error, observed))
-            .unwrap();
-        received.recv_timeout(Duration::from_secs(2)).unwrap();
-    }
 }
 
 impl Drop for ProviderMcpListener {
@@ -164,25 +136,12 @@ async fn run(
     listener: TcpListener,
     routes: &Routes,
     mut shutdown: oneshot::Receiver<()>,
-    #[cfg(test)] mut injected_failure: oneshot::Receiver<InjectedFailure>,
 ) -> Result<(), ErrorInput> {
     const MAX_HANDSHAKES: usize = 64;
     let listener = tokio::net::TcpListener::from_std(listener)?;
     let mut handshakes = tokio::task::JoinSet::new();
     loop {
         let accept = async {
-            #[cfg(test)]
-            {
-                tokio::select! {
-                    failure = &mut injected_failure => {
-                        let (error, observed) = failure.map_err(std::io::Error::other)?;
-                        let _ = observed.send(());
-                        Err(error)
-                    },
-                    accepted = listener.accept() => accepted,
-                }
-            }
-            #[cfg(not(test))]
             listener.accept().await
         };
         tokio::select! {
@@ -245,6 +204,3 @@ async fn bind_client(stream: tokio::net::TcpStream, routes: Routes) -> Result<()
         }),
     )
 }
-
-#[cfg(test)]
-mod tests;

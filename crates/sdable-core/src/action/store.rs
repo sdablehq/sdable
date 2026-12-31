@@ -1,6 +1,4 @@
 use super::*;
-#[cfg(test)]
-use std::{io, path::Path};
 
 #[derive(Debug, Clone)]
 pub enum ActionStoreError {
@@ -160,53 +158,6 @@ impl ActionStore {
             }
         }
         Ok(())
-    }
-    #[cfg(test)]
-    pub fn load(path: &Path) -> Result<Self, ActionStoreError> {
-        match fs::read_to_string(path) {
-            Ok(contents) => {
-                let store: Self = serde_json::from_str(&contents)
-                    .map_err(|error| ActionStoreError::Persistence(error.into()))?;
-                for execution in store.executions.values() {
-                    execution.validate().map_err(|error| {
-                        ActionStoreError::Persistence(crate::error::ErrorInput::message(error))
-                    })?;
-                }
-                for (id, commit) in &store.pending_commits {
-                    commit.validate()?;
-                    if id != &commit.execution.id {
-                        return Err(ActionStoreError::Persistence(
-                            "Pending Action key mismatch".into(),
-                        ));
-                    }
-                }
-                Ok(store)
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(ActionStoreError::Persistence(error.into())),
-        }
-    }
-
-    #[cfg(test)]
-    pub fn persist(&self, path: &Path) -> Result<(), ActionStoreError> {
-        for execution in self.executions.values() {
-            execution.validate().map_err(|error| {
-                ActionStoreError::Persistence(crate::error::ErrorInput::message(error))
-            })?;
-        }
-        for commit in self.pending_commits.values() {
-            commit.validate()?;
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| ActionStoreError::Persistence(error.into()))?;
-        }
-        let contents = serde_json::to_string_pretty(self)
-            .map_err(|error| ActionStoreError::Persistence(error.into()))?;
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, contents)
-            .map_err(|error| ActionStoreError::Persistence(error.into()))?;
-        fs::rename(&temporary, path).map_err(|error| ActionStoreError::Persistence(error.into()))
     }
 
     pub fn executions_for_project(&self, project_id: &ProjectId) -> Vec<ActionExecution> {

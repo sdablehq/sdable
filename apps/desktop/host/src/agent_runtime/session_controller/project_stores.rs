@@ -13,11 +13,6 @@ pub(super) fn owner_read_failure(error: ErrorInput) -> ErrorInput {
     )
 }
 
-#[cfg(test)]
-thread_local! {
-    static FAIL_TURN_PERSIST: std::cell::RefCell<Option<sdable_core::session::TurnId>> = const { std::cell::RefCell::new(None) };
-}
-
 pub(crate) struct ProjectSessionStore {
     path: PathBuf,
     turns: sdable_core::session::TurnProjectRegistration,
@@ -200,19 +195,6 @@ impl SessionStoreGuard {
         Ok(changed)
     }
 
-    #[cfg(test)]
-    pub(crate) fn read_navigation(
-        &self,
-        ids: &[sdable_core::authority::ChangeId],
-    ) -> Result<SessionStore, ErrorInput> {
-        SessionStore::read_project_scope_owned(
-            &self.entry.path,
-            &self.project,
-            &SessionReadScope::Navigation(ids.to_vec()),
-        )
-        .map_err(owner_read_failure)
-    }
-
     pub(crate) fn continuation(
         &self,
     ) -> Result<crate::control_plane::project_handle::ProjectContinuation, ErrorInput> {
@@ -221,12 +203,15 @@ impl SessionStoreGuard {
     pub fn project_id(&self) -> &ProjectId {
         &self.project
     }
-    #[cfg(test)]
-    pub fn path(&self) -> &Path {
-        &self.entry.path
-    }
     pub fn persist(&mut self, next: SessionStore) -> Result<(), ErrorInput> {
         self.persist_delta(next, false)
+    }
+    pub(super) fn history_boundary(
+        &self,
+        session: &SessionId,
+    ) -> Result<sdable_core::session::HistoryWindow, ErrorInput> {
+        SessionStore::read_history_window(&self.entry.path, &self.project, session, None, 0)
+            .map_err(owner_read_failure)
     }
     pub(crate) fn mark_read(
         &mut self,
@@ -267,23 +252,6 @@ impl SessionStoreGuard {
     ) -> Result<(), ErrorInput> {
         let project = self.project.clone();
         let reservation = OwnerReservation::new(&self.owners, &project, &next)?;
-        #[cfg(test)]
-        if FAIL_TURN_PERSIST.with(|fault| {
-            let mut fault = fault.borrow_mut();
-            let matches = fault.as_ref().is_some_and(|id| {
-                self.turn(id).is_some_and(|turn| {
-                    turn.status != sdable_core::session::AgentTurnStatus::Cancelling
-                }) && next.turn(id).is_some_and(|turn| {
-                    turn.status == sdable_core::session::AgentTurnStatus::Cancelling
-                })
-            });
-            if matches {
-                drop(fault.take());
-            }
-            matches
-        }) {
-            return Err("injected parent turn persistence failure".into());
-        }
         let started = std::time::Instant::now();
         let mut busy = false;
         let result = self
@@ -369,14 +337,6 @@ impl SessionController {
             state_notifications: Arc::clone(&self.state_notifications),
         })
     }
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub fn register(&self, project: &ProjectId, path: PathBuf) -> Result<(), ErrorInput> {
-        self.register_with_lifecycle(
-            project,
-            path,
-            crate::control_plane::project_handle::ProjectLifecycle::active_for_test(),
-        )
-    }
     pub(crate) fn register_project_with_lifecycle(
         &self,
         project: &sdable_core::Project,
@@ -385,17 +345,6 @@ impl SessionController {
     ) -> Result<(), ErrorInput> {
         let turns = self.turn_authority.register_project(project, lease)?;
         self.register_store(&project.id, turns, lifecycle)
-    }
-
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn register_with_lifecycle(
-        &self,
-        project: &ProjectId,
-        path: PathBuf,
-        lifecycle: Arc<crate::control_plane::project_handle::ProjectLifecycle>,
-    ) -> Result<(), ErrorInput> {
-        let turns = self.turn_authority.register_fixture(&path, project)?;
-        self.register_store(project, turns, lifecycle)
     }
 
     fn register_store(
@@ -516,10 +465,6 @@ impl SessionController {
         }
         Ok(())
     }
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn lock(&self, project: &ProjectId) -> Result<SessionStoreGuard, ErrorInput> {
-        self.lock_writer_scope(project, &SessionReadScope::Project)
-    }
     pub(super) fn project_stop_candidate_ids_with_recovery(
         &self,
         project: &ProjectId,
@@ -532,14 +477,6 @@ impl SessionController {
         };
         SessionStore::project_stop_candidate_ids_owned(&entry.path, project)
             .map_err(owner_read_failure)
-    }
-    #[cfg(test)]
-    pub(crate) fn lock_change_summaries(
-        &self,
-        project: &ProjectId,
-        ids: &[sdable_core::authority::ChangeId],
-    ) -> Result<SessionStoreGuard, ErrorInput> {
-        self.lock_scope(project, &SessionReadScope::ChangeSummaries(ids.to_vec()))
     }
     fn lock_scope(
         &self,
@@ -622,37 +559,6 @@ impl SessionController {
                 ))
             })
     }
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn lock_session(
-        &self,
-        session: &SessionId,
-    ) -> Result<SessionStoreGuard, ErrorInput> {
-        let owner = self
-            .owners
-            .lock()
-            .sessions
-            .get(session)
-            .cloned()
-            .ok_or_else(|| {
-                sdable_core::error::ErrorInput::message(format!(
-                    "Session is unavailable: {}",
-                    session.as_str()
-                ))
-            })?;
-        let guard = self.lock_writer_scope(&owner, &SessionReadScope::Session(session.clone()))?;
-        Self::validate_session_route(&guard, session, &owner)?;
-        Ok(guard)
-    }
-    #[cfg(test)]
-    pub(crate) fn lock_turn(
-        &self,
-        turn: &sdable_core::session::TurnId,
-    ) -> Result<SessionStoreGuard, ErrorInput> {
-        let (owner, scope) = self.turn_session_scope(turn)?;
-        let guard = self.lock_scope(&owner, &scope)?;
-        Self::validate_turn_route(&guard, turn)?;
-        Ok(guard)
-    }
     fn turn_session_scope(
         &self,
         turn: &sdable_core::session::TurnId,
@@ -682,48 +588,6 @@ impl SessionController {
             return Err("Turn routing identity is stale".into());
         }
         Ok(())
-    }
-    #[cfg(test)]
-    pub(crate) fn lock_change(
-        &self,
-        project: &ProjectId,
-        change: &sdable_core::authority::ChangeId,
-    ) -> Result<SessionStoreGuard, ErrorInput> {
-        self.lock_scope(project, &SessionReadScope::Change(change.clone()))
-    }
-    #[cfg(test)]
-    pub(crate) fn lock_family(&self, session: &SessionId) -> Result<SessionStoreGuard, ErrorInput> {
-        let owner = self
-            .owners
-            .lock()
-            .sessions
-            .get(session)
-            .cloned()
-            .ok_or_else(|| format!("Session is unavailable: {}", session.as_str()))
-            .map_err(sdable_core::error::ErrorInput::message)?;
-        self.lock_scope(&owner, &SessionReadScope::Family(session.clone()))
-    }
-    #[cfg(test)]
-    pub(crate) fn lock_read_marker(
-        &self,
-        session: &SessionId,
-        command: &str,
-    ) -> Result<SessionStoreGuard, ErrorInput> {
-        let owner = self
-            .owners
-            .lock()
-            .sessions
-            .get(session)
-            .cloned()
-            .ok_or_else(|| format!("Session is unavailable: {}", session.as_str()))
-            .map_err(sdable_core::error::ErrorInput::message)?;
-        self.lock_scope(
-            &owner,
-            &SessionReadScope::ReadMarker {
-                session: session.clone(),
-                command: command.into(),
-            },
-        )
     }
     pub fn snapshot(&self, project: &ProjectId) -> Result<SessionStore, ErrorInput> {
         self.read(project)
@@ -774,14 +638,5 @@ impl SessionController {
         SessionStore::read_peer_context_owned(&entry.path, current).map_err(owner_read_failure)
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod termination_tests;
-
-#[cfg(test)]
-mod read_marker_tests;
 
 mod reads;

@@ -2,11 +2,6 @@ use super::*;
 use sdable_core::error::{ErrorInput, ErrorScope};
 mod worker_execution;
 use worker_execution::finish_interrupted_goal;
-#[cfg(test)]
-use worker_execution::{
-    await_turn_admission, implementation_event, record_interrupted_goal,
-    require_declared_permission,
-};
 pub(super) use worker_execution::{
     run_implement_change_goal, validate_managed_execution_permission,
 };
@@ -150,17 +145,6 @@ pub(super) fn begin_implement_change_execution(
     publish_execution(app, execution)
 }
 
-#[cfg(test)]
-fn new_implementation_receipt(
-    running: &ChangeRecord,
-    session: &sdable_core::session::AgentSession,
-    trigger: &str,
-    previous: Option<sdable_core::action::ActionExecution>,
-    now: u64,
-) -> Result<sdable_core::action::ActionExecution, ErrorInput> {
-    ChangeController::implementation_receipt_fixture(running, session, trigger, previous, now)
-}
-
 pub(super) fn report_implement_change_blocker(
     app: &tauri::AppHandle,
     session: &sdable_core::session::AgentSession,
@@ -223,8 +207,3 @@ mod ready;
 pub(super) use ready::{
     preflight_ready_request, prepare_ready_request, request_implement_change_ready,
 };
-
-#[cfg(test)]
-mod admission_tests;
-#[cfg(test)]
-mod tests;

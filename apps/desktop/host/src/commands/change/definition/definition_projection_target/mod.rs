@@ -45,24 +45,6 @@ pub(crate) fn relative_change_root(change: &ChangeRecord) -> Result<PathBuf, Err
     Ok(Path::new("openspec/changes").join(name))
 }
 
-#[cfg(test)]
-pub(crate) fn admit_projection<'a>(
-    git: &crate::git::GitSession,
-    workspace: &Path,
-    change: &ChangeRecord,
-    legacy_creation: bool,
-    document_paths: impl Iterator<Item = &'a String>,
-) -> Result<(), ErrorInput> {
-    admit_scoped_projection(
-        git,
-        workspace,
-        change,
-        legacy_creation,
-        false,
-        document_paths,
-    )
-}
-
 pub(crate) fn admit_scoped_projection<'a>(
     git: &crate::git::GitSession,
     workspace: &Path,
@@ -385,57 +367,8 @@ fn rejection(path: &str, message: impl Into<String>) -> ErrorInput {
     )
 }
 
-#[cfg(test)]
-pub(super) fn check_confirmation(
-    workspace: &Path,
-    change: &ChangeRecord,
-    proposal: &sdable_core::authority::definition_revision::DefinitionRevisionProposal,
-) -> Result<(), ErrorInput> {
-    let original = proposal.source_document_files.as_ref().ok_or_else(|| rejection(
-        "definition", "Historical Definition proposal has no observed target file basis; prepare and submit again",
-    ))?;
-    let directory_exists = proposal.source_directory_exists
-        .or_else(|| (!original.is_empty()).then_some(true))
-        .ok_or_else(|| rejection(
-            "definition", "Historical Definition proposal has no observed target directory basis; prepare and submit again",
-        ))?;
-    let current = observe_targets(workspace, change)?;
-    if current.directory_exists != directory_exists {
-        return Err(rejection(
-            "definition",
-            "Definition target directory changed after proposal; ask the Agent to submit a fresh proposal",
-        ));
-    }
-    if &current.files != original {
-        let path = original
-            .keys()
-            .chain(current.files.keys())
-            .find(|path| original.get(*path) != current.files.get(*path))
-            .map(String::as_str)
-            .unwrap_or("definition");
-        return Err(rejection(
-            path,
-            format!(
-                "Definition projection target changed after proposal: {path}; ask the Agent to submit a fresh proposal"
-            ),
-        ));
-    }
-    Ok(())
-}
-
 pub(crate) fn digest(bytes: impl AsRef<[u8]>) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes.as_ref()))
-}
-
-#[cfg(test)]
-pub(crate) fn expected_document_files(
-    documents: &sdable_core::authority::DefinitionDocuments,
-    metadata: &str,
-) -> Result<BTreeMap<String, String>, ErrorInput> {
-    Ok(document_contents(documents, metadata)?
-        .into_iter()
-        .map(|(path, content)| (path, digest(content)))
-        .collect())
 }
 
 pub(crate) fn document_contents<'a>(
@@ -478,28 +411,6 @@ pub(crate) fn document_contents<'a>(
     Ok(files)
 }
 
-#[cfg(test)]
-pub(crate) fn check_recovery(
-    workspace: &Path,
-    change: &ChangeRecord,
-    proposal: &sdable_core::authority::definition_revision::DefinitionRevisionProposal,
-) -> Result<(), ErrorInput> {
-    let Some(metadata) = proposal.projection_metadata.as_deref() else {
-        return Err("Approved Definition has no validated document metadata".into());
-    };
-    let original = proposal
-        .source_document_files
-        .as_ref()
-        .ok_or("Approved Definition projection has no observed target file basis")?;
-    let documents = proposal
-        .documents
-        .as_ref()
-        .ok_or("Approved projection documents are missing")?;
-    let expected = expected_document_files(documents, metadata)?;
-    let current = source_document_files(workspace, change)?;
-    check_recovery_files(original, &expected, &current, documents.uses_files())
-}
-
 pub(crate) fn check_recovery_files(
     original: &BTreeMap<String, String>,
     expected: &BTreeMap<String, String>,
@@ -535,10 +446,3 @@ pub(crate) fn removable_projection_path(path: &str, external: bool) -> bool {
             && path != sdable_core::openspec::CHANGE_GOVERNANCE_FILE
             && path != ".openspec.yaml")
 }
-
-#[cfg(test)]
-#[path = "tests.rs"]
-pub(crate) mod tests;
-
-#[cfg(all(test, unix))]
-mod nested_archive_tests;

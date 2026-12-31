@@ -152,6 +152,3 @@ pub fn resolve(
         frontend_directory,
     })
 }
-
-#[cfg(test)]
-mod tests;

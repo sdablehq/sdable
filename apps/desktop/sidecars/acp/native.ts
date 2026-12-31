@@ -8,6 +8,15 @@ export async function post(path: string, value: Wire): Promise<Wire> {
   if (!response.ok) throw new Error(`ACP boundary failed (${response.status}): ${await response.text()}`);
   return response.json() as Promise<Wire>;
 }
+export async function notifyHook(): Promise<void> {
+  try {
+    let input = "";
+    for await (const bytes of process.stdin) input += bytes;
+    const { hook_event_name, session_id, agent_id } = JSON.parse(input);
+    const result = await post("/notifications", { hook_event_name, session_id, agent_id });
+    process.stdout.write(JSON.stringify(result));
+  } catch { process.stdout.write("{}"); }
+}
 export async function hook(): Promise<void> {
   let input = "";
   for await (const bytes of process.stdin) input += bytes;

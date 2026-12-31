@@ -1,32 +1,6 @@
 use super::*;
 use agent_transport::acp::{self, VersionError};
 impl AcpServer {
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn start(
-        config: &AcpLaunchConfig,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<Self, ErrorInput> {
-        Self::start_owned(
-            config,
-            model,
-            permission_mode,
-            "",
-            &AcpProcessOwners::default(),
-        )
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn start_owned(
-        config: &AcpLaunchConfig,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-        session_id: &str,
-        owners: &AcpProcessOwners,
-    ) -> Result<Self, ErrorInput> {
-        Self::start_for_owner(config, model, permission_mode, session_id, owners, false)
-    }
-
     pub(in crate::agent_runtime) fn start_for_owner(
         config: &AcpLaunchConfig,
         model: &str,
@@ -138,6 +112,18 @@ impl AcpServer {
         draft: bool,
         connector_artifact: Option<crate::agent_connectors::ConnectorArtifactIdentity>,
     ) -> Result<Self, ErrorInput> {
+        let mut discovery_config;
+        let config = if discovery_budget.is_some() {
+            discovery_config = config.clone();
+            owners.cli_launchers.apply_account(
+                &config.profile_executable,
+                &mut discovery_config.environment,
+                &mut discovery_config.removed_environment,
+            )?;
+            &discovery_config
+        } else {
+            config
+        };
         let startup_started = std::time::Instant::now();
         if let Some(budget) = discovery_budget {
             budget.remaining("initialize")?;
@@ -156,6 +142,9 @@ impl AcpServer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // Never allow a parent shell to turn a regular chat into a structured turn.
+        command.env_remove("SDABLE_ACP_OUTPUT_SCHEMA");
+        command.env_remove("SDABLE_ACP_STRUCTURED");
         for (name, value) in &config.environment {
             command.env(name, value);
         }
@@ -249,6 +238,7 @@ impl AcpServer {
             return Err(error);
         }
         let mut server = Self {
+            acquisition_failed: AtomicBool::new(false),
             sdable_session_id: session_id.to_owned(),
             process,
             alive,
@@ -336,8 +326,8 @@ impl AcpServer {
             acp::verify_version(result).map_err(|error| {
                 ErrorInput::message(match error {
                     VersionError::Missing => format!(
-                        "{} ACP initialize did not report a protocol version: {result}",
-                        config.display_name
+                        "{} ACP initialize did not report a protocol version; supported version is {}",
+                        config.display_name, acp::PROTOCOL_VERSION
                     ),
                     VersionError::Unsupported(version) => format!(
                         "{} ACP negotiated protocol version {version}, which this Host does not implement; supported version is {}",
@@ -358,34 +348,17 @@ impl AcpServer {
 
             server.auth_methods = AcpAuthMethod::from_initialize(&result);
             server.apply_profile_post_initialize(&result)?;
-            server.initialized_capabilities =
-                owners.initialize_agent_capabilities(&server.process, config, &result)?;
-            let mut observed = server.initialized_capabilities.support.clone();
-            observed.actual_declaration = result
-                .get("agentCapabilities")
-                .cloned()
-                .unwrap_or(Value::Null);
-            observed.agent_version = result
-                .pointer("/agentInfo/version")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            if server
-                .initialized_capabilities
-                .support
-                .supports(super::super::connection_capabilities::ConnectionCapability::Steering)
-            {
-                server.steering_transport_error = super::steering::validate_steering_transport(
-                    config.provider,
-                    &config.adapter_id,
-                    &result,
-                )
-                .err()
-                .map(ErrorInput::source);
-            }
+            let frozen = owners.initialize_agent_capabilities(&server.process, config, result)?;
+            server.initialized_capabilities = frozen.for_connection(config, result);
+            server.steering_transport_error = super::steering::validate_steering_transport(
+                &server.initialized_capabilities.support,
+            )
+            .err();
             *server
                 .connection_capabilities
                 .lock()
-                .map_err(|_| "Connection capability lock poisoned")? = observed;
+                .map_err(|_| "Connection capability lock poisoned")? =
+                server.initialized_capabilities.support.clone();
             owners.publish(&server.process, || {
                 server.process.publish_capabilities(
                     &config.adapter_id,

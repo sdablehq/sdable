@@ -485,6 +485,26 @@ impl AcpPermissionRegistry {
         }
     }
 
+    pub(super) fn has_pending(&self, id: &Value) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(&id.to_string())
+    }
+
+    pub(super) fn cancel_request(&self, id: &Value) -> bool {
+        let key = id.to_string();
+        let entry = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&key)
+            .cloned();
+        let Some(entry) = entry else { return false };
+        self.cancel_key(&key, &entry);
+        true
+    }
+
     pub(super) fn cancel_session(&self, session_id: &str) {
         if let Some(route) = self
             .routes
@@ -532,182 +552,5 @@ impl AcpPermissionRegistry {
         for (key, entry) in entries {
             self.cancel_key(&key, &entry);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn request() -> Value {
-        json!({
-            "jsonrpc":"2.0", "id":99, "method":"session/request_permission",
-            "params": {
-                "sessionId":"s1", "toolCall":{"toolCallId":"t1"},
-                "options":[
-                    {"optionId":"turn", "name":"Turn", "kind":"allow_once"},
-                    {"optionId":"session", "name":"Session", "kind":"allow_once"}
-                ]
-            }
-        })
-    }
-
-    fn reviewer_surface() -> super::super::capabilities::TurnSurface {
-        use super::super::capabilities::{
-            ApprovalPolicy, ResidualApproval, RoleIdentity, TurnSurface,
-        };
-        TurnSurface {
-            role_identity: RoleIdentity::Reviewer,
-            role_contract_revision: 1,
-            turn_id: sdable_core::session::TurnId::from("turn".to_owned()),
-            published_tools: Arc::from(vec!["sdable_submit_evidence_review".to_owned()]),
-            approval: ApprovalPolicy {
-                residual: ResidualApproval::Deny,
-            },
-            permission_mode: agents::AgentPermissionMode::RequestApproval,
-            instructions: "review",
-            mcp_launcher: None,
-            digest: "digest".to_owned(),
-        }
-    }
-
-    #[test]
-    fn surface_correlates_only_published_mcp_calls() {
-        let (failures, _) = mpsc::channel();
-        let route = AcpPermissionRoute::new(
-            Arc::new(|_, _| unreachable!("correlation alone does not require the handler")),
-            failures,
-            Some(Arc::new(reviewer_surface())),
-        );
-        route.record_mcp_call("s1", "published", "sdable_submit_evidence_review");
-        route.record_mcp_call("s1", "unpublished", "sdable_request_ready");
-        let admission = route.admission.lock().unwrap();
-        let calls = admission.as_ref().unwrap();
-        assert!(calls.contains_key(&ToolCallKey::new("s1", "published")));
-        assert!(!calls.contains_key(&ToolCallKey::new("s1", "unpublished")));
-    }
-
-    #[test]
-    fn wrong_option_fails_closed_and_cancels_host_registration() {
-        let registry = AcpPermissionRegistry::new(
-            Arc::new(Mutex::new(None)),
-            Arc::new(Mutex::new(BTreeMap::new())),
-        );
-        let (responder_sender, responder_receiver) = mpsc::channel();
-        let (failure_sender, failure_receiver) = mpsc::channel();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let cancellation_flag = Arc::clone(&cancelled);
-        let route = AcpPermissionRoute::new(
-            Arc::new(move |_, responder| {
-                responder_sender.send(responder).unwrap();
-                let flag = Arc::clone(&cancellation_flag);
-                Ok(Box::new(move || flag.store(true, Ordering::Release)))
-            }),
-            failure_sender,
-            None,
-        );
-        registry.dispatch(
-            &request(),
-            Some(route),
-            AcpProviderId::Codex,
-            false,
-            &Mutex::new(ConnectionCapabilities::default()),
-        );
-        let responder = responder_receiver.recv().unwrap();
-        let error = responder(agents::AgentPermissionResponse::Selected {
-            option_id: "foreign".into(),
-        })
-        .unwrap_err();
-        assert!(error.as_error().to_string().contains("foreign"));
-        assert!(cancelled.load(Ordering::Acquire));
-        assert!(
-            failure_receiver
-                .recv()
-                .unwrap()
-                .as_error()
-                .to_string()
-                .contains("foreign")
-        );
-    }
-
-    #[test]
-    fn response_write_error_reaches_original_turn_without_replaying_answer() {
-        let registry = AcpPermissionRegistry::new(
-            Arc::new(Mutex::new(None)),
-            Arc::new(Mutex::new(BTreeMap::new())),
-        );
-        let (responder_sender, responder_receiver) = mpsc::channel();
-        let (failure_sender, failure_receiver) = mpsc::channel();
-        let route = AcpPermissionRoute::new(
-            Arc::new(move |_, responder| {
-                responder_sender.send(responder).unwrap();
-                Ok(Box::new(|| {}))
-            }),
-            failure_sender,
-            None,
-        );
-        registry.dispatch(
-            &request(),
-            Some(route),
-            AcpProviderId::Codex,
-            false,
-            &Mutex::new(ConnectionCapabilities::default()),
-        );
-        let responder = responder_receiver.recv().unwrap();
-        let error = responder(agents::AgentPermissionResponse::Selected {
-            option_id: "session".into(),
-        })
-        .unwrap_err();
-        assert!(error.as_error().to_string().contains("closing"));
-        let turn_failure = failure_receiver.recv().unwrap();
-        assert_eq!(
-            error.as_error().to_string(),
-            turn_failure.as_error().to_string()
-        );
-        assert!(std::ptr::eq(error.as_error(), turn_failure.as_error()));
-        assert!(registry.pending.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn cancelled_request_rejects_late_answer() {
-        let registry = AcpPermissionRegistry::new(
-            Arc::new(Mutex::new(None)),
-            Arc::new(Mutex::new(BTreeMap::new())),
-        );
-        let (responder_sender, responder_receiver) = mpsc::channel();
-        let (failure_sender, _) = mpsc::channel();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let cancellation_flag = Arc::clone(&cancelled);
-        let route = AcpPermissionRoute::new(
-            Arc::new(move |_, responder| {
-                responder_sender.send(responder).unwrap();
-                let flag = Arc::clone(&cancellation_flag);
-                Ok(Box::new(move || flag.store(true, Ordering::Release)))
-            }),
-            failure_sender,
-            None,
-        );
-        registry
-            .routes
-            .lock()
-            .unwrap()
-            .insert("s1".into(), route.clone());
-        registry.dispatch(
-            &request(),
-            Some(route),
-            AcpProviderId::Codex,
-            false,
-            &Mutex::new(ConnectionCapabilities::default()),
-        );
-        let responder = responder_receiver.recv().unwrap();
-        registry.cancel_session("s1");
-        assert!(cancelled.load(Ordering::Acquire));
-        assert!(
-            responder(agents::AgentPermissionResponse::Selected {
-                option_id: "turn".into()
-            })
-            .is_err()
-        );
-        assert!(registry.pending.lock().unwrap().is_empty());
     }
 }

@@ -153,15 +153,6 @@ pub(super) fn step_failure_detail(
     Ok((failure, detail))
 }
 
-#[cfg(feature = "definition-command-test-support")]
-static INTERRUPT_ARCHIVE_SETTLEMENT: std::sync::Mutex<Option<sdable_core::authority::ChangeId>> =
-    std::sync::Mutex::new(None);
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn interrupt_archive_settlement(change: sdable_core::authority::ChangeId) {
-    *INTERRUPT_ARCHIVE_SETTLEMENT.lock().unwrap() = Some(change);
-}
-
 pub(super) fn execute_accept_step<F, E>(
     state: &RegistryState,
     lease: &sdable_core::authority::WriterLease,
@@ -217,16 +208,6 @@ where
     super::acceptance_execution::publish_progress();
     match effect() {
         Ok(result) => {
-            #[cfg(feature = "definition-command-test-support")]
-            if step == sdable_core::acceptance::AcceptStep::ArchiveOpenSpec {
-                let mut interrupt = INTERRUPT_ARCHIVE_SETTLEMENT
-                    .lock()
-                    .map_err(|_| "Archive test checkpoint lock poisoned")?;
-                if interrupt.as_ref() == Some(change_id) {
-                    interrupt.take();
-                    return Err("Isolated archive checkpoint interrupted before settlement".into());
-                }
-            }
             super::acceptance_execution::settle_step(
                 state,
                 lease,

@@ -2,9 +2,6 @@ use super::*;
 use sdable_core::error::ErrorInput;
 use std::ffi::OsString;
 
-#[cfg_attr(not(feature = "native-acceptance-test-support"), allow(dead_code))]
-const VALIDATE_TURN_INSTRUCTIONS: &str = "--validate-turn-instructions";
-
 pub(super) fn managed_acp_args(
     provider: &str,
     cli: &Path,
@@ -16,10 +13,6 @@ pub(super) fn managed_acp_args(
             .into_os_string(),
         provider.into(),
     ];
-    #[cfg(feature = "native-acceptance-test-support")]
-    if std::env::var("SDABLE_ACP_INSTRUCTIONS_ACCEPTANCE").as_deref() == Ok("1") {
-        args.push(VALIDATE_TURN_INSTRUCTIONS.into());
-    }
     args.push(cli.as_os_str().to_owned());
     args
 }
@@ -134,18 +127,4 @@ pub(super) fn custom_acp_launch_config(
             script: mcp_host_script.to_path_buf(),
         }),
     }
-}
-
-#[cfg(test)]
-pub(super) fn install_fixture_managed_entry(directory: &Path) {
-    std::fs::write(
-        directory.join("sdable-acp-bridge.mjs"),
-        r#"
-import {pathToFileURL} from 'node:url';
-const entry = process.argv[3];
-process.argv = [process.execPath, entry, ...process.argv.slice(4)];
-await import(pathToFileURL(entry).href);
-"#,
-    )
-    .unwrap();
 }

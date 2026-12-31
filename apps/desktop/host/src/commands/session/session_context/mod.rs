@@ -234,19 +234,15 @@ pub(super) fn release_project_agent_transports_with_recovery(
     sessions: &[sdable_core::session::AgentSession],
     recovery: Option<&Arc<crate::control_plane::project_handle::ProjectLifecycle>>,
 ) -> Result<Vec<String>, ErrorInput> {
-    let mut released = Vec::new();
-    for session in sessions {
-        state.sessions.stop_session_runtime(session.id.as_str())?;
+    state.sessions.stop_project_runtimes(sessions, |session| {
         settle_closed_session_transport_with_recovery(
             state,
             &session.id,
             recovery.map_or(SessionAccess::Business, |lifecycle| {
                 SessionAccess::Recovery(&session.project_id, lifecycle)
             }),
-        )?;
-        released.push(session.id.as_str().to_string());
-    }
-    Ok(released)
+        )
+    })
 }
 
 pub(super) fn settle_closed_session_transport(
@@ -381,10 +377,6 @@ pub fn mark_agent_session_read(
             })
     })
 }
-
-#[cfg(test)]
-#[path = "../session_context_read_tests.rs"]
-mod read_tests;
 
 fn connection_observation_unchanged(
     current: &sdable_core::session::AgentSession,

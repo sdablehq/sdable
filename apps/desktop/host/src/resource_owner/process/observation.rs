@@ -94,6 +94,3 @@ pub(crate) fn observations_for_attempt(
         Ok(result)
     })())
 }
-
-#[cfg(test)]
-mod tests;

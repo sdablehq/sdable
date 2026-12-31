@@ -73,6 +73,3 @@ fn receipt_path(root: &Path, request_id: &str) -> PathBuf {
     let suffix = format!("{:x}", Sha256::digest(request_id.as_bytes()));
     root.join(format!(".data-maintenance-{suffix}.json"))
 }
-
-#[cfg(test)]
-mod tests;

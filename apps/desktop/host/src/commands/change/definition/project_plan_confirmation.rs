@@ -30,7 +30,7 @@ pub(crate) fn projection(
         .action_snapshot(project, &ActionReadScope::Execution(action_id.clone()))?
         .execution(&action_id)
         .cloned();
-    let mut result = command
+    let result = command
         .change_id
         .as_ref()
         .map(|change| {
@@ -49,22 +49,6 @@ pub(crate) fn projection(
             .creation_command_receipt(project, &command.creation_command())
             .map_err(ErrorInput::source)
     })?;
-    if command.version.review.uses_delivery_only()
-        && action.as_ref().is_some_and(|a| {
-            a.status == sdable_core::action::ActionStatus::Completed
-                && a.source_command_id.as_deref() == Some(command.command_id.as_str())
-                && a.confirmation_basis.as_deref() == Some(command.version.version_id.as_str())
-        })
-        && let Some(receipt) = created_change.as_ref()
-        && Some(&receipt.id) == command.change_id.as_ref()
-        && receipt.delivery == command.version.review.delivery
-    {
-        result = Some(
-            serde_json::json!({"status":"completed","actionExecutionId":action_id,
-            "changeRevision":receipt.revision,"definitionFingerprint":receipt.definition_fingerprint,
-            "requirements":receipt.requirements,"valid":true,"message":crate::i18n::definition_recorded(locale)}),
-        );
-    }
     let basis = command.basis().map_err(ErrorInput::source)?;
     let database = super::definition_instructions::project_database_path(state, project)?;
     let initiative =
@@ -429,6 +413,7 @@ fn execute(
                                         authority,
                                         project,
                                         &sdable_core::authority::DraftGitObservation {
+                                            restoration: None,
                                             ref_name: destination,
                                             commit: material,
                                         },
@@ -525,14 +510,6 @@ fn execute(
                     control_plane::now_ms()?,
                 )
             })?;
-    if review.uses_delivery_only() {
-        if action.status != sdable_core::action::ActionStatus::Completed {
-            return Err("Unfinished delivery definition".into());
-        }
-        let _ = app.emit("sdable-action-execution-progress", &action);
-        emit_change_projection_invalidation(state, project);
-        return Ok(());
-    }
     if !matches!(
         action.status,
         sdable_core::action::ActionStatus::Active | sdable_core::action::ActionStatus::Completed

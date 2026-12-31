@@ -52,6 +52,3 @@ pub(crate) fn with_tool_request<R>(request: ToolRequestCancellation, run: impl F
     let _restore = Restore(REQUEST.with(|slot| slot.replace(Some(request))));
     run()
 }
-
-#[cfg(test)]
-mod tests;

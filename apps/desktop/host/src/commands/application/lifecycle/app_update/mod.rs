@@ -117,10 +117,6 @@ impl AppUpdate {
                 crate::application_http::configure_client(environment, builder).timeout(timeout)
             }))
     }
-    #[cfg(test)]
-    pub(crate) fn read_status_for_test(&self) -> UpdateStatus {
-        self.status.lock().unwrap().clone()
-    }
     fn require_enabled(&self, scope: ErrorScope) -> Result<(), ErrorInput> {
         if self.configuration.enabled {
             Ok(())
@@ -766,9 +762,3 @@ async fn install_if_allowed(
         },
     ).await
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod http_tests;

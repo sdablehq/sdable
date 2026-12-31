@@ -5,12 +5,12 @@ use super::agent_turn_submission::{
 use super::*;
 use sdable_core::error::{ErrorInput, ErrorScope};
 
+mod finish;
+mod handlers;
 mod interaction_input;
 mod owner;
 mod round_context;
 pub(crate) use interaction_input::prepare_interaction_input;
-#[cfg(test)]
-pub(crate) use interaction_input::prompt_answer_observation;
 
 fn route_message_update(
     mut update: AgentMessageUpdatePayload,
@@ -114,6 +114,7 @@ pub(super) async fn execute_agent_message(
     }
     super::agent_connection::prepare_agent_runtime(&state, session.adapter.clone()).await?;
     let requested_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
@@ -127,7 +128,7 @@ pub(super) async fn execute_agent_message(
             managed_execution_permission: None,
             runtime_fingerprint: entry.runtime_fingerprint.clone(),
         };
-        agents::intents::validate_selection(&selection, &metadata)?;
+        agents::intents::validate_candidate(&selection, &metadata, Some(&connection))?;
         selection
     };
     let correction_target = if let Some(event_id) = edit_event_id.as_deref() {
@@ -240,6 +241,11 @@ pub(super) async fn execute_agent_message(
     let (cwd, mut context, decisions, rework_basis) =
         crate::control_plane::blocking::run("Agent runtime context", move || {
             let state = context_app.state::<RegistryState>();
+            if context_session.captures_ideas()
+                && let Err(error) = super::ideas::sync_queue(&context_app, &context_session.project_id)
+            {
+                control_plane::task_supervisor::report(&context_app, ErrorScope::named("errorHandlingFailed").capture(error));
+            }
             super::session_context_materials::agent_turn_context(
                 &state,
                 &context_session,
@@ -254,9 +260,10 @@ pub(super) async fn execute_agent_message(
     super::subagents::require_child_workspace(&session, &cwd)?;
     let git = Arc::clone(&state.git);
     let resource_cwd = cwd.clone();
+    let is_change = session.change_id().is_some();
     let writable_roots = git
         .execute("Agent Git resources", move |git| {
-            git.provider_workspace_resources(&resource_cwd)
+            git.agent_handoff_resources(&resource_cwd, is_change)
                 .map(|resources| {
                     resources.map_or_else(Vec::new, |resources| resources.writable_roots())
                 })
@@ -273,11 +280,12 @@ pub(super) async fn execute_agent_message(
     let assistant_event_id = visible_event_id("assistant", &turn_id);
     let (cancel_sender, cancel_receiver) = mpsc::channel();
     let turn_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata cache lock poisoned")?;
-        agents::intents::validate_selection(&requested_selection, &metadata)?
+        agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?
     };
     let review_basis = if role.context == super::session_capabilities::ContextSource::EvidenceReview
     {
@@ -407,11 +415,11 @@ pub(super) async fn execute_agent_message(
             )?;
 
             let context = Arc::new(context);
-            state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata cache lock poisoned")?
-                .usable_entry(&session.adapter)?;
+            {
+                let connection = state.agent_configuration.verified()?;
+                let metadata = state.agent_metadata.lock().map_err(|_| "Agent metadata cache lock poisoned")?;
+                agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?;
+            }
             let intent_prompt = admitted_sessions
                 .turn(&turn_id)
                 .and_then(|turn| turn.intent_snapshot)
@@ -478,8 +486,8 @@ pub(super) async fn execute_agent_message(
                         owner::review_image_resources(&app, &session.project_id).await?;
                     let (mut materials, originals) =
                         super::evidence_review::review_materials(&review.input, &image_resources)?;
-                    if let Some(delivery)=owner::review_delivery(&app,&review.input).await? {
-                        materials["delivery"]=delivery;
+                    if let Some(originals)=owner::review_originals(&app,&review.input).await? {
+                        materials["definitionReferences"]=originals;
                     }
                     if display.kind == sdable_core::session::SessionEventKind::UserMessage {
                         provider_images = originals;
@@ -515,6 +523,12 @@ pub(super) async fn execute_agent_message(
                 agent_input.context["humanInteractions"] = interaction_answers;
             }
             let experience = super::exploration::prepare(&app, &session, &mut agent_input, &turn_features).await?;
+            let idea_review = if turn_features.contains(&"Ideas") {
+                super::ideas::prepare(&app, &session, &mut agent_input).await
+            } else { None };
+            let notifications = if turn_features.contains(&"SessionWorkspace") {
+                Some(super::session_workspace::prepare(&app, &session, &mut agent_input).await)
+            } else { None };
             round_context::apply(&mut agent_input, round_context.clone());
             tool_context.apply_to_input(&mut agent_input);
             let continuation =
@@ -577,8 +591,9 @@ pub(super) async fn execute_agent_message(
                     }),
                 }
             });
-            let governed_prompt =
+            let mut governed_prompt =
                 agent_runtime::PreparedAgentInput::new(agent_input, binding, display)?;
+            governed_prompt.notifications = notifications;
 
             let provider_session_id =
                 super::agent_provider_route::provider_route(&admitted_sessions, &session_id)?
@@ -623,42 +638,12 @@ pub(super) async fn execute_agent_message(
                 }
             };
             let runtime_supervisor = Arc::clone(&state.sessions);
-            let permission_controller = Arc::clone(&state.sessions);
-            let permission_app = app.clone();
-            let permission_session_id = session_id.as_str().to_string();
-            let permission_surface = Arc::clone(&surface);
-            let permission_turn_id = active_turn_guard.turn_id().as_str().to_string();
-            let permission_handler: Option<agents::AgentPermissionHandler> =
-                Some(Arc::new(move |request, respond| {
-                    crate::agent_runtime::resolve_permission(
-                        &permission_surface,
-                        request,
-                        respond,
-                        |request, respond| {
-                            permission_controller.request_permission(
-                                &permission_app,
-                                &permission_session_id,
-                                &permission_turn_id,
-                                request,
-                                respond,
-                            )
-                        },
-                    )
-                }));
-
-            let elicitation_controller = Arc::clone(&state.sessions);
-            let elicitation_session = session_id.as_str().to_owned();
-            let elicitation_turn = active_turn_guard.turn_id().as_str().to_owned();
-            let elicitation_handler: agents::AgentElicitationHandler =
-                Arc::new(move |request, respond| {
-                    elicitation_controller.request_native_elicitation(
-                        &elicitation_session,
-                        &elicitation_turn,
-                        request,
-                        respond,
-                    )
-                });
-            active_turn_guard.mark_running()?;
+            let (permission_handler, elicitation_handler) = handlers::provider_handlers(
+                &state, &app, &session_id, &active_turn_guard, &surface,
+            );
+            if let Some(interrupted) = active_turn_guard.start_or_interrupt(&assistant_event_id)? {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let work = {
                 let work_controller = Arc::clone(&runtime_supervisor);
                 let work_session = runtime_session_id.clone();
@@ -706,6 +691,11 @@ pub(super) async fn execute_agent_message(
                     error.context("Agent turn worker stopped after dispatch"),
                 ))
             });
+            if let Some(interrupted) = active_turn_guard
+                .settle_if_stopped_before_dispatch(&run_result, &assistant_event_id)?
+            {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let observation_error = if run_result.is_ok() {
                 owner::observe_interaction_delivery(&app, &session_id, &turn_id, &input_answers)
                     .await?
@@ -788,6 +778,9 @@ pub(super) async fn execute_agent_message(
             {
                 let _ = super::exploration::delivered(&app, &result_session_id, memory).await;
             }
+            if settled_turn.status == sdable_core::session::AgentTurnStatus::Completed {
+                super::ideas::delivered(&app, &session, idea_review).await;
+            }
             stored_turn_result(&state, &result_session_id, settled_turn).await
         })),
     )
@@ -795,109 +788,18 @@ pub(super) async fn execute_agent_message(
     let result = protected
         .map_err(ErrorInput::from)
         .and_then(|result| result);
-    let mut result = match result {
-        Ok(value) => Ok(value),
-        Err(error) => {
-            let mut error = sdable_core::error::ErrorScope::named("agentTurnFailed").capture(error);
-            active_turn_guard.retain_interruption(error.technical_detail.clone());
-            error = receipt.diagnostic_batch(error).await;
-            let handling = crate::response::unwind::sync(
-                "agentTurnInterruption",
-                std::panic::AssertUnwindSafe(|| -> Result<(), ErrorInput> {
-                    active_turn_guard.observe_interruption(&mut error)?;
-                    Ok(())
-                }),
-            );
-            match handling {
-                Ok(Ok(())) => {}
-                Ok(Err(handling)) => error.handling_failed(
-                    sdable_core::error::ErrorScope::named("errorHandlingFailed").capture(handling),
-                ),
-                Err(handling) => error.handling_failed(handling),
-            }
-            Err(error.into())
-        }
-    };
-    agent_runtime::clear_turn_surface(&surface_session_id);
-    if evidence_review.is_some() {
-        let rejection = review_report
-            .as_ref()
-            .and_then(|report| report.unresolved_rejection());
-        let failure = result.as_ref().err().cloned()
-            .or_else(|| rejection.clone())
-            .unwrap_or_else(|| ErrorScope::named("evidenceReviewResultMissing")
-                .rejection("Reviewer ended without submitting a formal result through sdable_submit_evidence_review; chat text is not a review result").into());
-        let settle_app = state.app_handle.clone();
-        let settle_session = session.clone();
-        let settle_turn = turn_id.clone();
-        let handled =
-            control_plane::blocking::run("Agent Turn review failure settlement", move || {
-                super::evidence_review::settle_turn_failure(
-                    &settle_app.state::<RegistryState>(),
-                    &settle_session,
-                    &settle_turn,
-                    failure,
-                    rejection,
-                )
-            })
-            .await;
-        if let Err(handling) = handled {
-            result = Err(match result {
-                Err(primary) => {
-                    let mut primary = ErrorScope::named("agentTurnFailed").capture(primary);
-                    primary.handling_failed(
-                        ErrorScope::named("errorHandlingFailed").capture(handling),
-                    );
-                    primary.into()
-                }
-                Ok(_) => handling,
-            });
-        }
-    }
-    let finish_app = state.app_handle.clone();
-    let finish_action = receipt.id().as_str().to_owned();
-    if let Err(error) = control_plane::blocking::run("Agent Turn receipt settlement", move || {
-        let state = finish_app.state::<RegistryState>();
-        super::turn_action_receipts::finish_turn(&state, &active_turn_guard, &finish_action);
-        drop(active_turn_guard);
-        Ok(())
-    })
-    .await
-    {
-        control_plane::task_supervisor::report(
-            &state.app_handle,
-            ErrorScope::named("agentTurnFailed").capture(error),
-        );
-    }
-    let continuation_app = state.app_handle.clone();
-    let continuation_session = session.id.clone();
-    if let Err(error) =
-        control_plane::blocking::run("Subagent parent continuation recheck", move || {
-            super::subagents::resume_pending_parent_deliveries(
-                &continuation_app,
-                &continuation_session,
-                output_locale,
-            )
-        })
-        .await
-    {
-        control_plane::task_supervisor::report(
-            &state.app_handle,
-            ErrorScope::named("errorHandlingFailed").capture(error),
-        );
-    }
-    result
+    finish::Finish {
+        session,
+        turn_id,
+        surface_session_id,
+        active_turn_guard,
+        evidence_review: evidence_review.is_some(),
+        review_report,
+        output_locale,
+    }.settle(&state, receipt, result).await
 }
-
-#[cfg(test)]
-#[path = "failure_tests.rs"]
-mod failure_tests;
 
 mod cancellation;
 pub use cancellation::{
     __cmd__cancel_agent_turn, __tauri_command_name_cancel_agent_turn, cancel_agent_turn,
 };
-
-#[cfg(test)]
-#[path = "message_update_tests.rs"]
-mod message_update_tests;

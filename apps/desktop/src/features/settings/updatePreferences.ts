@@ -14,6 +14,9 @@ export function setAutomaticChecks(enabled: boolean) {
 export function localizedNotes(notes: string, locale: string) {
   const parts = notes.split(/^### (English|简体中文)\s*$/m);
   const index = parts.indexOf(locale === "zh-CN" ? "简体中文" : "English");
-  const section = index >= 0 ? parts[index + 1] : undefined;
-  return (section || notes).trim().replace(/\*\*([^*\n]+)\*\*/g, "$1");
+  const section = index >= 0 ? parts[index + 1] : parts[1] === "English" ? parts[2] : undefined;
+  return (section || notes).trim()
+    .replace(/^#### /gm, "")
+    .replace(/ \(\[[a-f0-9]+\]\(https:\/\/github\.com\/[^)]+\/commit\/[a-f0-9]+\)\)/gi, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1");
 }

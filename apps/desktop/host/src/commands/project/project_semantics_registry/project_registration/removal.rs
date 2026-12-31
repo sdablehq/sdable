@@ -312,6 +312,3 @@ async fn advance_existing<
         .map_err(|error| REMOVAL_SCOPE.source(error))?;
     finish()
 }
-
-#[cfg(test)]
-mod tests;

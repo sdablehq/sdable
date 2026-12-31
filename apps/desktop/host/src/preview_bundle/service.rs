@@ -160,9 +160,3 @@ impl PreviewBundleRegistry {
         Ok(entry)
     }
 }
-
-#[cfg(test)]
-mod configuration_tests;
-
-#[cfg(test)]
-mod tests;

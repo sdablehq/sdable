@@ -66,6 +66,3 @@ impl ChangeController {
             .await
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -48,11 +48,6 @@ impl BridgeThreads {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn handles_empty(&self) -> bool {
-        self.handles.lock().unwrap().is_empty()
-    }
-
     pub(super) fn is_running(&self) -> bool {
         self.running.load(Ordering::Acquire)
     }
@@ -307,14 +302,6 @@ impl BridgeThreads {
         Ok(true)
     }
 
-    #[cfg(test)]
-    pub(super) fn try_close_idle(&self, selected_at: Instant) -> Result<bool, ErrorInput> {
-        if !self.try_begin_idle_close(selected_at)? {
-            return Ok(false);
-        }
-        self.close().map(|()| true)
-    }
-
     pub(super) fn close(&self) -> Result<(), ErrorInput> {
         self.close_until(Instant::now() + Duration::from_secs(2))
     }
@@ -439,6 +426,3 @@ impl Drop for RequestUse {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { useEffect, useRef, useState } from "react";
 import { canExplore } from "../../lib/sessionScope";
 import { listen } from "../../lib/events";
@@ -41,8 +42,8 @@ export function useExploration(
   session: AgentSession | null | undefined,
   navigate: () => void,
   select: (id: string) => void,
-  adopt?: (material: import("../../types/change").Original) => void,
-  changes?: { current: string | null | undefined; open: (target: import("./data").RelatedChange) => void },
+  adopt?: (material: import("../../types/change").Original, space?: string) => void,
+  changes?: { create?: (space: string) => void; current: string | null | undefined; open: (target: import("./data").RelatedChange) => void },
   sendEdit?: ExplorationProps["sendEdit"],
   covered = false,
 ) {
@@ -173,7 +174,7 @@ export function useExploration(
       ? location.work
       : spaceId
         ? { shelf: "sky", space: spaceId }
-        : { shelf: "sky" };
+        : { shelf: "recent" };
   const go = (work: WorkTarget) => {
     opening.current++;
     setLocation({ project, space: work.space ?? null, work });
@@ -195,10 +196,12 @@ export function useExploration(
   const experimentNotice = notice?.projectId === project && notice.source && notice.experiment
     ? { session: notice.source, experiment: notice.experiment } : undefined;
   const work: Work = {
-    ...catalog, project, index, zh, current, go, save, experimentNotice,
+    ...catalog, project, index, zh, current, go, save, experimentNotice, createChange: changes?.create,
     spaceRead: error ? "failed" : data?.project === project ? "ready" : "pending",
     retry: () => refresh((n) => n + 1),
   };
+  const origin = index.spaces.find(item => item.id === current.space && !item.archived);
+  const adoptHere: ExplorationProps["adopt"] = adopt && origin ? material => adopt(material, origin.id) : adopt;
   const saved = notice?.projectId === project && notice.source === session?.id ? notice.space : null;
   const canReturn = !visible && location.project === project && spaceId && session && location.returnFrom === session.id;
   const backFromChange =
@@ -221,11 +224,11 @@ export function useExploration(
     body:
       visible &&
       (current.experiment ||
-        ["guide", "recent", "pending", "running", "trials", "artifacts"].includes(current.shelf)) ? (
-        <WorkPage key={project} work={work} adopt={adopt} chat={chat} sendEdit={sendEdit} />
+        ["guide", "recent", "trials", "artifacts"].includes(current.shelf)) ? (
+        <WorkPage key={project + ":" + current.shelf} work={work} adopt={adoptHere} chat={chat} sendEdit={sendEdit} />
       ) : visible ? (
         <ExplorationPage
-          adopt={adopt}
+          adopt={adoptHere}
           fromChange={!!location.fromChange}
           change={
             changes && spaceId
@@ -273,6 +276,7 @@ export function ConversationActions({ work, session, saved, onDismiss }: {
       )}
       {experiment && (
         <button type="button" onClick={() => work.open("experiment", experiment.id)}>
+          <Concept display="icon" kind="experiment" />
           {zh ? "打开实验" : "Open experiment"} · {experiment.title}
         </button>
       )}
@@ -280,6 +284,7 @@ export function ConversationActions({ work, session, saved, onDismiss }: {
       {recent && recent.id !== linked && (
         <span role="status">
           <button type="button" onClick={() => show(recent.id)}>
+            <Concept display="icon" kind="space" />
             {zh ? "已保存到空间" : "Saved to space"} · {recent.title} / {identity(index, recent.owner, zh)}
           </button>
           <button type="button" aria-label={zh ? "关闭" : "Close"} onClick={onDismiss}>

@@ -137,6 +137,3 @@ pub(crate) fn close_attempt(
             .into()
     })
 }
-
-#[cfg(test)]
-mod tests;

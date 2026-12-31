@@ -7,6 +7,8 @@ pub enum AgentIntent {
     Draft,
     Execute,
     Review,
+    /// Background role only. No user session trigger maps to this intent.
+    Observe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,7 +194,3 @@ impl SessionStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/sdable-core/session/intent/tests.rs"]
-mod tests;

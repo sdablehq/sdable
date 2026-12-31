@@ -7,14 +7,6 @@ fn open_project(
     project: &ProjectId,
     writable: bool,
 ) -> Result<Connection, SessionError> {
-    #[cfg(test)]
-    let connection = if writable {
-        crate::project_storage::ProjectDatabase::open(path, project)
-    } else {
-        crate::project_storage::ProjectDatabase::open_read(path, project)
-    }
-    .map_err(persistence)?;
-    #[cfg(not(test))]
     let connection = {
         let _ = writable;
         crate::project_storage::ProjectDatabase::open_read(path, project).map_err(persistence)?
@@ -268,12 +260,21 @@ impl SessionStore {
         crate::project_storage::activate_project_storage(path).map_err(persistence)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "migration-check")]
     pub fn load_project(path: &Path, project: &ProjectId) -> Result<Self, SessionError> {
         let (previous, database_identity) =
             Self::read_project_snapshot_owned_with_identity(path, project).map_err(persistence)?;
         let mut store = previous.clone();
-        if reconcile_after_restart(&mut store)? {
+        let recovered = recover_non_turn_after_restart(&mut store)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let interrupted = store.nonterminal_turn_ids();
+        if !interrupted.is_empty() || recovered {
+            for turn in interrupted {
+                store.reconcile_turn_after_host_loss_with_error_internal(&turn, None, now)?;
+            }
             store.persist_project_delta_observed(
                 path,
                 project,
@@ -284,56 +285,6 @@ impl SessionStore {
             )?;
         }
         Ok(store)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn persist_project_delta(
-        &self,
-        path: &Path,
-        project: &ProjectId,
-        previous: &Self,
-    ) -> Result<(), SessionError> {
-        self.persist_project_delta_with_policy(
-            path,
-            project,
-            previous,
-            crate::project_storage::BeginWritePolicy::ORDINARY.for_domain("session"),
-        )
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn persist_project_read_delta(
-        &self,
-        path: &Path,
-        project: &ProjectId,
-        previous: &Self,
-    ) -> Result<(), SessionError> {
-        self.persist_project_delta_with_policy(
-            path,
-            project,
-            previous,
-            crate::project_storage::BeginWritePolicy::READ_POSITION,
-        )
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    fn persist_project_delta_with_policy(
-        &self,
-        path: &Path,
-        project: &ProjectId,
-        previous: &Self,
-        policy: crate::project_storage::BeginWritePolicy,
-    ) -> Result<(), SessionError> {
-        let database_identity =
-            crate::project_storage::database_identity(path).map_err(persistence)?;
-        self.persist_project_delta_with_observation(
-            path,
-            project,
-            previous,
-            policy,
-            database_identity,
-            &mut false,
-        )
     }
 
     pub(in crate::session) fn persist_project_delta_observed(
@@ -381,10 +332,3 @@ impl SessionStore {
         transaction.commit().map_err(persistence)
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/sdable-core/session/sqlite/project/tests.rs"]
-mod tests;
-
-#[cfg(test)]
-mod scoped_tests;

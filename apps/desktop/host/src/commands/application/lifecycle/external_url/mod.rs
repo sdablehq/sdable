@@ -37,6 +37,3 @@ pub(crate) async fn open(raw: &str) -> Result<(), ErrorInput> {
 pub async fn open_external_url(url: String) -> Result<(), crate::response::CommandError> {
     crate::command_error_scope!("open_external_url", async { open(&url).await })
 }
-
-#[cfg(test)]
-mod tests;

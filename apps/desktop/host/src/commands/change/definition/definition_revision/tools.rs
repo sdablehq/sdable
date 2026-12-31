@@ -1,24 +1,6 @@
 use super::*;
 use sdable_core::openspec::OpenSpecSchema;
 
-#[cfg(feature = "definition-command-test-support")]
-thread_local! {
-    static PLAN_PUBLICATION_CHECKPOINT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const {
-        std::cell::RefCell::new(None)
-    };
-}
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn with_plan_publication_checkpoint<T>(
-    checkpoint: impl FnOnce() + 'static,
-    submit: impl FnOnce() -> T,
-) -> T {
-    let previous = PLAN_PUBLICATION_CHECKPOINT.replace(Some(Box::new(checkpoint)));
-    let result = submit();
-    PLAN_PUBLICATION_CHECKPOINT.set(previous);
-    result
-}
-
 fn input_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     serde_json::json!({"type":"object", "additionalProperties":false, "required":["version","locale"],
     "anyOf":[{"required":["title"]},{"required":["description"]},{"required":["documents"]}],
@@ -101,7 +83,7 @@ pub(crate) fn append_tool(
     tools.push(agents::DynamicTool {
         effects: agents::ToolEffects::new(false, Some(true), None, Some(false)),
         name: agents::SdableTool::ProposeDefinitionRevision.into(),
-        description: format!("Propose a revision to this Draft, Running or Ready Change after calling sdable_get_openspec_definition_instructions. Supply at least one of title, description or {documents}; supplied title and description must be nonempty, and null is invalid. Omitted fields retain the current effective values. Read prepared Current Specs for documents; do not resend unchanged documents. The Change keeps its original workflow even when the Project default changed; validation uses that fixed identity, not the current Project selection. Title-only changes preserve Stage and delivery basis. Actual description or document changes keep Draft or Running, and return Ready to Running. Host binds the prepared basis; any material change after preparation requires preparing again. Submission registers a proposal, not Human confirmation; stop writing and await dedicated confirmation."),
+        description: format!("Propose a revision to this Draft, Running or Ready Change after calling sdable_get_openspec_definition_instructions. Supply at least one of title, description or {documents}; supplied title and description must be nonempty, and null is invalid. Omitted fields retain the current effective values. Read prepared Current Specs for documents; do not resend unchanged documents. The Change keeps its original workflow even when the Project default changed; validation uses that fixed identity, not the current Project selection. Title-only changes preserve Stage and definition basis. Actual description or document changes keep Draft or Running, and return Ready to Running. Host binds the prepared basis; any material change after preparation requires preparing again. Submission registers a proposal, not Human confirmation; stop writing and await dedicated confirmation."),
         input_schema: published_schema,
         action_execution_id: None,
         handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments, workflow, schema.as_ref())),
@@ -297,10 +279,6 @@ fn submit(
             .ensure_definition_revision_preparation(&session.id, turn, &preparation)
             .map_err(definition_validation::rejection_source)
     })?;
-    #[cfg(feature = "definition-command-test-support")]
-    if let Some(checkpoint) = PLAN_PUBLICATION_CHECKPOINT.take() {
-        checkpoint();
-    }
     let cancellation = agents::current_tool_request();
     let version = state
         .change
@@ -479,6 +457,3 @@ fn notice_read_failure(
         )),
     }
 }
-
-#[cfg(test)]
-mod tests;

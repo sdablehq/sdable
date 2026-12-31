@@ -85,8 +85,3 @@ impl SessionController {
         profile.require_delegation(executable)
     }
 }
-
-#[cfg(all(test, unix))]
-mod connection_tests;
-#[cfg(test)]
-mod tests;

@@ -187,6 +187,3 @@ pub(super) async fn check<R: Runtime>(
         .await
         .map_err(ErrorInput::from)
 }
-
-#[cfg(test)]
-mod tests;

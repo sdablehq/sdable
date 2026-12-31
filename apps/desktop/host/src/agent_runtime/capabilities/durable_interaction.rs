@@ -164,7 +164,7 @@ impl SessionController {
         let instruction = if item.is_async_modal() {
             "This asynchronous request stays answerable after this Turn ends or is interrupted. Human submission sends the saved answer to the source Session current Turn or starts a subsequent Turn. Continue independent work without waiting for this tool."
         } else {
-            "The request is durable. Continue independent work or end this Turn; Human responses are delivered through Session context or an effective tool boundary."
+            "The request is durable. Continue independent work or end this Turn; submitting an answer automatically continues the source Session."
         };
         Ok(serde_json::json!({"interactionId":item.interaction_id,"status":"submitted","instruction":instruction}))
         })
@@ -326,6 +326,10 @@ impl SessionController {
         payload.validate_response(&response)?;
         let ignored = response.get("cancelled").and_then(Value::as_bool) == Some(true)
             || response.get("action").and_then(Value::as_str) == Some("cancel");
+        // Deferred declines are recorded without restarting the blocked workflow.
+        let auto_continue = !ignored
+            && (item.is_async_modal() || matches!(payload, InteractionPayload::Questions(_))
+                || response["action"] == "accept");
         let result = if ignored {
             InteractionResult::Ignored
         } else {
@@ -340,10 +344,8 @@ impl SessionController {
             |store| {
                 let mut next = store.clone();
                 let saved = next.process_interaction(id, item.revision, result)?;
-                if saved.is_async_modal()
-                    && matches!(saved.result, Some(InteractionResult::Answered { .. }))
-                    && saved.continuation.is_none()
-                {
+                // Replaying a historical answer must not create a new send intent.
+                if auto_continue && item.result.is_none() && saved.continuation.is_none() {
                     next.record_interaction_continuation(
                         id,
                         sdable_core::session::InteractionContinuation {
@@ -490,11 +492,6 @@ impl SessionController {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn interaction_answers(&self, session: &SessionId) -> Result<Value, ErrorInput> {
-        self.project_interaction_answers(session, false)
-    }
-
     pub(crate) fn undelivered_interaction_answers(
         &self,
         session: &SessionId,
@@ -621,7 +618,3 @@ impl SessionController {
         Ok(serde_json::json!(answers))
     }
 }
-
-#[cfg(test)]
-#[path = "durable_interaction_tests.rs"]
-mod tests;

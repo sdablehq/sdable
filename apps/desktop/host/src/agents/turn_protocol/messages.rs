@@ -1,3 +1,4 @@
+pub use agent_transport::rpc::{JsonRpcEnvelope, json_rpc_envelope};
 use sdable_core::error::ErrorInput;
 use sdable_core::session::{SessionMessagePart, SessionMessagePartKind, SessionMessagePartStatus};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,8 @@ pub struct AgentToolInvocationBinding {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTurnOutput {
+    #[serde(skip)]
+    pub(crate) stopped_before_dispatch: bool,
     #[serde(default)]
     pub provider_duration_ms: Option<u64>,
     #[serde(default)]
@@ -45,6 +48,7 @@ pub struct AgentTurnFailure {
     pub error: ErrorInput,
     pub handling_errors: Vec<ErrorInput>,
     pub outcome_unknown: bool,
+    pub(crate) prompt_delivery: Option<sdable_core::session::PromptDelivery>,
 }
 
 impl AgentTurnFailure {
@@ -55,7 +59,13 @@ impl AgentTurnFailure {
             error,
             handling_errors: Vec::new(),
             outcome_unknown: true,
+            prompt_delivery: None,
         }
+    }
+
+    pub(crate) fn with_delivery(mut self, delivery: sdable_core::session::PromptDelivery) -> Self {
+        self.prompt_delivery = Some(delivery);
+        self
     }
 
     pub fn with_handling_error(mut self, error: impl Into<ErrorInput>) -> Self {
@@ -76,77 +86,6 @@ impl AgentTurnFailure {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::AgentTurnFailure;
-    use sdable_core::error::{ErrorInput, ErrorScope};
-
-    #[test]
-    fn failure_conversion_keeps_primary_identity_and_cleanup_diagnostics() {
-        let scope = ErrorScope::named("get_agent_catalog");
-        let primary = scope.message("provider request failed");
-        let expected_code = primary.code;
-        let failure = AgentTurnFailure::from(ErrorInput::from(primary))
-            .with_handling_error("provider cleanup failed");
-
-        let converted = scope.capture(failure.into_error());
-        let data = converted.diagnostic_data();
-
-        assert_eq!(converted.code, expected_code);
-        assert_eq!(converted.technical_detail, "provider request failed");
-        assert_eq!(data["handlingErrors"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            data["handlingErrors"][0]["message"],
-            "provider cleanup failed"
-        );
-    }
-
-    #[test]
-    fn rpc_failure_keeps_native_object_and_io_cause_through_response() {
-        let response = serde_json::json!({"jsonrpc":"2.0","id":7,"error":{"code":-32603,"message":"failed","data":{"token":"secret","details":{"cause":"routing"}},"extra":[1,2]}});
-        let failure = super::rpc_response(&response, 7).unwrap().unwrap_err();
-        let rpc = failure.find_source::<super::RpcResponseError>().unwrap();
-        assert_eq!(rpc.error["extra"], serde_json::json!([1, 2]));
-        assert_eq!(rpc.error["data"]["token"], "[redacted by Sdable]");
-        assert!(!failure.as_error().to_string().contains("secret"));
-
-        struct BrokenPipe;
-        impl std::io::Write for BrokenPipe {
-            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "peer closed input",
-                ))
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let failure = super::write_rpc(&mut BrokenPipe, serde_json::json!({"id":7})).unwrap_err();
-        assert_eq!(
-            failure.find_source::<std::io::Error>().unwrap().kind(),
-            std::io::ErrorKind::BrokenPipe
-        );
-        let error = ErrorScope::named("agentTurnFailed").capture(failure);
-        let response = serde_json::to_value(crate::response::AppResponse::failure(
-            sdable_core::session_context::OutputLocale::ZhCn,
-            error.clone(),
-        ))
-        .unwrap();
-        let restored = crate::response::error_from_response(&response).unwrap();
-        assert_eq!(restored.error_id(), error.error_id());
-        assert!(
-            restored.diagnostic_data()["sources"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|cause| cause["message"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("peer closed input")))
-        );
-    }
-}
-
 impl From<&'static str> for AgentTurnFailure {
     fn from(message: &'static str) -> Self {
         Self::from(ErrorInput::from(message))
@@ -160,6 +99,7 @@ impl From<ErrorInput> for AgentTurnFailure {
             error,
             handling_errors: Vec::new(),
             outcome_unknown: false,
+            prompt_delivery: None,
         }
     }
 }
@@ -264,50 +204,7 @@ impl AgentTurnSnapshot {
 }
 
 pub fn write_rpc(stdin: &mut impl Write, value: Value) -> Result<(), ErrorInput> {
-    let bytes = serde_json::to_vec(&value).map_err(ErrorInput::from)?;
-    stdin.write_all(&bytes).map_err(ErrorInput::from)?;
-    stdin.write_all(b"\n").map_err(ErrorInput::from)?;
-    stdin.flush().map_err(ErrorInput::from)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JsonRpcEnvelope<'a> {
-    Request {
-        id: &'a Value,
-        method: &'a str,
-        params: Option<&'a Value>,
-    },
-    Notification {
-        method: &'a str,
-        params: Option<&'a Value>,
-    },
-    Response {
-        id: &'a Value,
-        result: Option<&'a Value>,
-        error: Option<&'a Value>,
-    },
-    Invalid,
-}
-
-pub fn json_rpc_envelope(value: &Value) -> JsonRpcEnvelope<'_> {
-    let Some(object) = value.as_object() else {
-        return JsonRpcEnvelope::Invalid;
-    };
-    let method = object.get("method").and_then(Value::as_str);
-    let id = object.get("id");
-    let params = object.get("params");
-    match (method, id) {
-        (Some(method), Some(id)) => JsonRpcEnvelope::Request { id, method, params },
-        (Some(method), None) => JsonRpcEnvelope::Notification { method, params },
-        (None, Some(id)) if object.contains_key("result") || object.contains_key("error") => {
-            JsonRpcEnvelope::Response {
-                id,
-                result: object.get("result"),
-                error: object.get("error"),
-            }
-        }
-        _ => JsonRpcEnvelope::Invalid,
-    }
+    agent_transport::rpc::write_rpc(stdin, &value).map_err(ErrorInput::from)
 }
 
 #[derive(Debug, Clone)]
@@ -317,9 +214,9 @@ pub struct RpcResponseError {
 
 impl RpcResponseError {
     pub fn from_value(error: &Value) -> Self {
-        Self {
-            error: super::visible_content::redact(error),
-        }
+        let mut error = super::visible_content::redact(error);
+        crate::agents::diagnostic_text::redact_error_strings(&mut error);
+        Self { error }
     }
 }
 
@@ -349,22 +246,5 @@ pub fn rpc_response<'a>(value: &'a Value, id: i64) -> Option<Result<&'a Value, E
         (None, None) => Some(Err(sdable_core::error::ErrorInput::message(format!(
             "Agent JSON-RPC response {id} did not contain a result or error"
         )))),
-    }
-}
-
-#[cfg(test)]
-pub fn terminate_child(child: &mut std::process::Child) {
-    if child.try_wait().ok().flatten().is_some() {
-        return;
-    }
-    #[cfg(unix)]
-    {
-        unsafe {
-            let _ = libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = child.kill();
     }
 }

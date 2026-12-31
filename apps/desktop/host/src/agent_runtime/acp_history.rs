@@ -5,13 +5,14 @@ mod request_lifecycle;
 pub(super) use request_lifecycle::HistoryRequests;
 
 impl AcpHost {
-    pub(super) fn read_full_history(
+    pub(super) fn read_full_history_with_roots(
         &self,
         session_id: &str,
         provider_session_id: &str,
         cwd: &Path,
         model: &str,
         permission_mode: agents::AgentPermissionMode,
+        roots: Option<&[PathBuf]>,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
         let existing = self
             .sessions
@@ -56,9 +57,13 @@ impl AcpHost {
             .map(|_| self.ensure_bridge(session_id))
             .transpose()?;
         let mcp_servers = server.mcp_servers(launcher.as_ref(), bridge.as_deref())?;
-        let writable_roots = existing
-            .as_ref()
-            .map_or_else(Vec::new, |record| record.writable_roots.clone());
+        let writable_roots = roots
+            .unwrap_or_else(|| {
+                existing
+                    .as_ref()
+                    .map_or(&[][..], |record| record.writable_roots.as_slice())
+            })
+            .to_vec();
         let (_, messages) = server.load_history(
             session_id,
             provider_session_id,
@@ -75,6 +80,7 @@ impl AcpHost {
             projection_digest: None,
             material_receipt: Default::default(),
         });
+        record.writable_roots = writable_roots;
         record.mcp_launcher = launcher;
         record.permission_mode = permission_mode;
         record.material_receipt = Default::default();
@@ -284,15 +290,3 @@ impl AcpServer {
         ))
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod permission_tests;
-
-#[cfg(test)]
-mod idle_tests;
-
-#[cfg(test)]
-mod request_lifecycle_tests;

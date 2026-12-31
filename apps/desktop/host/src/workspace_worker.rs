@@ -286,6 +286,3 @@ fn environment(
     }
     serde_json::to_value(bindings).map_err(ErrorInput::from)
 }
-
-#[cfg(test)]
-mod tests;

@@ -33,10 +33,6 @@ unsafe extern "C" {
 }
 
 pub(crate) fn observe(pid: i32) -> Result<Option<Member>, ErrorInput> {
-    #[cfg(test)]
-    if let Some(code) = tests::injected_error(pid) {
-        return decode(pid, NativeObservation::default(), code);
-    }
     let mut native = NativeObservation::default();
     let error = unsafe { sdable_observe_process(pid, &mut native) };
     decode(pid, native, error)
@@ -78,6 +74,3 @@ fn decode(pid: i32, native: NativeObservation, error: i32) -> Result<Option<Memb
         status: native.status as u32,
     }))
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

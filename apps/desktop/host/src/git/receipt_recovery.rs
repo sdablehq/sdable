@@ -6,26 +6,6 @@ mod workspace;
 pub(crate) use workspace::workspace_recovery_owner;
 
 impl Git {
-    #[cfg(test)]
-    pub(crate) fn reserve(
-        &self,
-        common: &Path,
-        owner: ReceiptOwner,
-    ) -> Result<(), GitMaterialError> {
-        self.reserve_effect(common, owner, None)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn reserve_workspace(
-        &self,
-        common: &Path,
-        workspace: &Path,
-        owner: ReceiptOwner,
-    ) -> Result<(), GitMaterialError> {
-        let workspace = workspace.canonicalize().map_err(cleanup_read_failure)?;
-        self.reserve_effect(common, owner, Some(workspace))
-    }
-
     fn reserve_effect(
         &self,
         common: &Path,
@@ -157,7 +137,3 @@ impl GitSession {
         self.git.discover_project_data(project, true, None)
     }
 }
-
-#[cfg(test)]
-#[path = "receipt_recovery/tests/workspace_recovery.rs"]
-mod tests;

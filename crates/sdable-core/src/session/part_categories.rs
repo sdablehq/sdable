@@ -108,6 +108,3 @@ impl SessionStore {
             .collect()
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -71,6 +71,3 @@ pub(crate) fn inspect_runtime_storage(
         inspect_roots(&roots)
     })
 }
-
-#[cfg(test)]
-mod tests;

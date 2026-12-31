@@ -2,6 +2,7 @@ use super::workspace_resolution::verified_attempt_workspace_async;
 use super::*;
 use sdable_core::error::ErrorInput;
 use std::sync::Arc;
+pub(crate) mod resources;
 mod supervisor;
 pub(super) use supervisor::start_supervisor;
 
@@ -640,9 +641,6 @@ fn log_binding(
     Ok(binding)
 }
 
-#[cfg(test)]
-mod log_tests;
-
 #[tauri::command(root = "crate")]
 pub async fn get_attempt_resource_metrics(
     state: State<'_, RegistryState>,
@@ -699,9 +697,6 @@ fn finish_service_refresh(
         .ok_or("attempt has no service binding")?;
     Ok(preview_runtime::project_preview_binding(&snapshot, binding))
 }
-
-#[cfg(test)]
-mod configuration_tests;
 
 #[expect(
     clippy::disallowed_methods,

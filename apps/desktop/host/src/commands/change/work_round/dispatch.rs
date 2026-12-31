@@ -1,20 +1,52 @@
 use super::*;
 
+fn same_worker_choice(
+    session: &AgentSession,
+    selection: &agents::intents::IntentSelection,
+) -> bool {
+    session.adapter == selection.agent
+        && session.model.as_deref() == Some(selection.model.as_str())
+        && session.reasoning_effort == selection.reasoning_effort
+        && session.service_tier == selection.service_tier
+}
+
+pub(super) fn resume_permission(
+    worker: &SessionId,
+    turn: &sdable_core::session::TurnId,
+    input: Option<&sdable_core::session::SessionAnchor>,
+    mode: Option<&str>,
+) -> Result<agents::AgentPermissionMode, ErrorInput> {
+    use sdable_core::session::{SessionAnchorKind, SessionMessageSource};
+    if !input.is_some_and(|anchor| {
+        anchor.active
+            && &anchor.session_id == worker
+            && anchor.turn_id.as_ref() == Some(turn)
+            && anchor.kind == SessionAnchorKind::HumanCommand
+            && anchor.source == Some(SessionMessageSource::Sdable)
+    }) {
+        return Err("Cannot resume without the original Worker command".into());
+    }
+    let mode = mode.ok_or("Original Worker permission is missing")?;
+    serde_json::from_value(serde_json::json!(mode)).map_err(ErrorInput::source)
+}
+
 pub(super) fn execute_permission(
     state: &RegistryState,
     session: &AgentSession,
+    released: &sdable_core::session::AgentTurn,
 ) -> Result<agents::AgentPermissionMode, ErrorInput> {
-    let resolution =
-        crate::commands::agent_intents::resolve(state, agents::intents::AgentIntent::Execute)?;
-    let selection = resolution.selection.ok_or_else(|| {
-        ErrorInput::message(format!(
-            "No executable Agent selection resolves work-round execution: {}",
-            resolution.failures.join("; ")
-        ))
-    })?;
-    let permission = selection.managed_execution_permission.ok_or_else(|| {
-        ErrorInput::message("The execution choice declares no managed execution permission")
-    })?;
+    // A recovery continues an admitted Turn. A new Execute preference is not authorization.
+    let store = state.sessions.read_turn(&released.id)?;
+    let input = store.anchor(
+        &released.session_id,
+        &format!("user:{}", released.id.as_str()),
+    );
+    let permission = resume_permission(
+        &session.id,
+        &released.id,
+        input.as_ref(),
+        released.permission_mode.as_deref(),
+    )?;
     crate::commands::implement_change_execution::validate_managed_execution_permission(
         state,
         &session.adapter,
@@ -302,10 +334,7 @@ fn reusable_worker(
                     | sdable_core::session::AgentTrigger::Rerun
             )
         )
-        || session.adapter != selection.agent
-        || session.model.as_deref() != Some(selection.model.as_str())
-        || session.reasoning_effort != selection.reasoning_effort
-        || session.service_tier != selection.service_tier
+        || !same_worker_choice(&session, &selection)
         || state.sessions.has_active_turn(session.id.as_str())
     {
         return Ok(None);

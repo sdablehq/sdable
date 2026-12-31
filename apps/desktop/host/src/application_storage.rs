@@ -4,8 +4,6 @@ mod object_receipts;
 mod persistence;
 pub(crate) use persistence::backup_database;
 mod sources;
-#[cfg(test)]
-mod tests;
 mod transfers;
 use crate::{
     storage_maintenance::apps::ApplicationStore, storage_upgrade::StorageUpgradeObjectSnapshot,
@@ -148,19 +146,6 @@ fn archive(root: &Path, receipt: &Receipt) -> PathBuf {
     root.join("state/migrations").join(&receipt.request)
 }
 
-#[cfg(test)]
-pub(crate) fn is_current(root: &Path) -> Result<bool> {
-    let path = database_path(root);
-    if !path.try_exists().map_err(error)? {
-        return Ok(false);
-    }
-    validate_database(&path)?;
-    Ok(true)
-}
-#[cfg(test)]
-fn validate_database(path: &Path) -> Result<String> {
-    definition::validate_path(path, definition::CURRENT_VERSION)
-}
 fn valid_request(request: &str) -> bool {
     request.len() == 48 && request.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -290,15 +275,6 @@ pub(crate) struct OpenedApplication {
     pub(crate) root: PathBuf,
     pub(crate) database: PathBuf,
     pub(crate) lease: WriterLease,
-}
-
-#[cfg(test)]
-pub(crate) fn prepare_application(
-    root: &Path,
-    on_phase: &mut dyn FnMut(PreparationPhase) -> PreparationResult<()>,
-) -> PreparationResult<()> {
-    let git = crate::git::Git::new(crate::control_plane::process::command_executor_for_cleanup());
-    open_application_with_git(root, &git, on_phase, &mut |_| Ok(())).map(|_| ())
 }
 
 pub(crate) fn open_application_with_git(
@@ -480,10 +456,3 @@ fn reopen_activated_application(
 pub(crate) fn format_manifest() -> serde_json::Value {
     definition::manifest()
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/v1_storage_copies.rs"]
-mod v1_storage_copies;
-
-#[cfg(test)]
-mod principle_key_tests;

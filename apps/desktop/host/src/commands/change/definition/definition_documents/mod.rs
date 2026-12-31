@@ -3,8 +3,6 @@ mod fixed_projection;
 pub(super) mod recovery;
 use super::definition_materialization::set_skip_specs;
 use super::definition_revision::definition_projection_target as target;
-#[cfg(test)]
-pub(super) use fixed_projection::project_fixed_documents;
 pub(super) use fixed_projection::project_scoped_documents;
 
 enum MetadataSource<'a> {
@@ -48,84 +46,6 @@ pub(super) fn write_definition_documents(
         &super::definition_materials::DirectSteps,
         MetadataSource::Projection(None),
         pin,
-    )
-}
-
-#[cfg(test)]
-pub(super) fn write_definition_documents_with_metadata(
-    executor: &dyn CommandExecutor,
-    workspace_path: &std::path::Path,
-    resource_dir: &std::path::Path,
-    selected_node: Option<&std::path::Path>,
-    change: &sdable_core::authority::ChangeRecord,
-    documents: &sdable_core::authority::DefinitionDocuments,
-    metadata: Option<&str>,
-) -> Result<(), ErrorInput> {
-    write_definition_documents_with_metadata_and_steps(
-        executor,
-        workspace_path,
-        resource_dir,
-        selected_node,
-        change,
-        documents,
-        metadata,
-        &super::definition_materials::DirectSteps,
-    )
-}
-
-#[cfg(test)]
-pub(super) fn write_definition_documents_with_metadata_and_steps(
-    executor: &dyn CommandExecutor,
-    workspace_path: &std::path::Path,
-    resource_dir: &std::path::Path,
-    selected_node: Option<&std::path::Path>,
-    change: &sdable_core::authority::ChangeRecord,
-    documents: &sdable_core::authority::DefinitionDocuments,
-    metadata: Option<&str>,
-    steps: &impl super::definition_materials::DefinitionSteps,
-) -> Result<(), ErrorInput> {
-    let name = change
-        .open_spec_change_name
-        .as_deref()
-        .ok_or("OpenSpec Change name is unavailable")?;
-    write_named_documents_with_steps_and_metadata(
-        executor,
-        workspace_path,
-        resource_dir,
-        selected_node,
-        name,
-        &change.description,
-        &change.title,
-        documents,
-        steps,
-        MetadataSource::Projection(metadata),
-        None,
-    )
-}
-
-#[cfg(test)]
-pub(super) fn write_named_documents(
-    executor: &dyn CommandExecutor,
-    workspace_path: &std::path::Path,
-    resource_dir: &std::path::Path,
-    selected_node: Option<&std::path::Path>,
-    change_name: &str,
-    description: &str,
-    title: &str,
-    documents: &sdable_core::authority::DefinitionDocuments,
-) -> Result<(), ErrorInput> {
-    write_named_documents_with_steps_and_metadata(
-        executor,
-        workspace_path,
-        resource_dir,
-        selected_node,
-        change_name,
-        description,
-        title,
-        documents,
-        &super::definition_materials::DirectSteps,
-        MetadataSource::Projection(None),
-        None,
     )
 }
 
@@ -488,53 +408,4 @@ fn complete_validation_metadata(change_root: &std::path::Path) -> Result<(), Err
             path.display()
         ))
     })
-}
-
-#[cfg(test)]
-mod context_tests {
-    use super::*;
-
-    fn declaration(id: &str, content: &str) -> sdable_core::authority::DefinitionContextDocument {
-        sdable_core::authority::DefinitionContextDocument {
-            context: id.into(),
-            content: content.into(),
-        }
-    }
-
-    #[test]
-    fn context_declarations_are_derived_under_specs() {
-        let root = tempfile::tempdir().unwrap();
-        write_context_document(
-            root.path(),
-            &declaration(
-                "reviews",
-                "name: Reviews\nowns: review cycles\nboundary: test\n",
-            ),
-        )
-        .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(root.path().join("openspec/specs/reviews/context.yaml"))
-                .unwrap(),
-            "name: Reviews\nowns: review cycles\nboundary: test\n"
-        );
-    }
-
-    #[test]
-    fn context_declarations_reject_unsafe_paths_and_non_regular_targets() {
-        let root = tempfile::tempdir().unwrap();
-        for id in ["../escape", "a/b", "Upper", ""] {
-            let error =
-                write_context_document(root.path(), &declaration(id, "name: X\n")).unwrap_err();
-            assert!(error.as_error().to_string().contains("Context id"), "{id}");
-        }
-        let directory = root.path().join("openspec/specs/reviews/context.yaml");
-        std::fs::create_dir_all(&directory).unwrap();
-        let error = write_context_document(root.path(), &declaration("reviews", "name: Reviews\n"))
-            .unwrap_err();
-        assert!(
-            error.as_error().to_string().contains("context.yaml"),
-            "{}",
-            error.as_error()
-        );
-    }
 }

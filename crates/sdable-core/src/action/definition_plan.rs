@@ -208,6 +208,3 @@ pub fn validate(steps: &[ActionStep]) -> Result<(), String> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

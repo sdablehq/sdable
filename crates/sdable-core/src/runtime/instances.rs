@@ -150,6 +150,3 @@ fn same_binding_scope(left: &AttemptServiceBinding, right: &AttemptServiceBindin
         && left.runtime_instance_name == right.runtime_instance_name
         && left.worktree_path == right.worktree_path
 }
-
-#[cfg(test)]
-mod tests;

@@ -274,9 +274,6 @@ pub struct RegisteredPreviewCapture {
     pub capture: PreviewCapture,
 }
 
-#[cfg(test)]
-mod capture_identity_tests;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewWindowState {

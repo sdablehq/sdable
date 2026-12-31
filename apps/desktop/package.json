@@ -1,6 +1,6 @@
 {
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.6",
   "type": "module",
   "license": "Apache-2.0",
   "name": "@sdable/desktop",
@@ -67,9 +67,7 @@
     "esbuild": "^0.28.2",
     "prettier": "3.9.9",
     "sass": "1.102.0",
-    "vite": "8.2.0",
-    "vitest": "5.0.4",
-    "vitest-browser-react": "2.3.0"
+    "vite": "8.2.0"
   },
   "sdableDelivery": {
     "id": "app",

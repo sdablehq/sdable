@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isJsTestFile, isRustTestFile } from "../tools/test-source-paths.ts";
 
@@ -34,13 +34,6 @@ const TS_ADAPTERS = "apps/desktop/sidecars/acp";
 const TS_ASSEMBLY = new Set([`${TS_ADAPTERS}/sdable-acp-bridge.ts`]);
 const CATALOG = "connectors/catalog/catalog.json";
 
-const skippedDirectories = new Set([".git", ".runtime", ".sdable", ".test-results", ".worktrees", "dist", "node_modules", "target"]);
-
-export interface ProviderOwnershipResult {
-  files: number;
-  issues: string[];
-}
-
 function providerSlugs(root: string): string[] {
   const slugs = new Set(["custom"]);
   const catalog = path.join(root, CATALOG);
@@ -53,16 +46,6 @@ function providerSlugs(root: string): string[] {
     }
   }
   return [...slugs].filter(slug => /^[a-z][a-z0-9]*$/.test(slug));
-}
-
-function walk(root: string, directory: string, files: string[]): void {
-  const absolute = path.join(root, directory);
-  if (!existsSync(absolute)) return;
-  for (const entry of readdirSync(absolute, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      if (!skippedDirectories.has(entry.name)) walk(root, path.join(directory, entry.name), files);
-    } else if (entry.isFile()) files.push(path.join(directory, entry.name));
-  }
 }
 
 function relativeImport(root: string, importer: string, specifier: string): string | undefined {
@@ -216,16 +199,10 @@ function inspectTypeScript(
   return issues;
 }
 
-export function inspectProviderOwnership(
-  root = process.cwd(),
-  files?: readonly string[],
-): ProviderOwnershipResult {
+export function inspectProviderOwnership(root: string, files: readonly string[]): string[] {
   const slugs = providerSlugs(root);
-  const listed = files ? [...files] : [];
-  if (!files) walk(root, "", listed);
   const issues: string[] = [];
-  let inspected = 0;
-  for (const file of listed) {
+  for (const file of files) {
     if (
       file.startsWith("third-party/") ||
       file.startsWith("quality/") ||
@@ -239,10 +216,9 @@ export function inspectProviderOwnership(
     if (isRust ? isRustTestFile(file) : isJsTestFile(file)) continue;
     const absolute = path.resolve(root, file);
     if (!existsSync(absolute) || !statSync(absolute).isFile()) continue;
-    inspected += 1;
     const source = readFileSync(absolute, "utf8");
     if (isRust) issues.push(...inspectRust(file, source, slugs));
     else issues.push(...inspectTypeScript(root, file, source, slugs));
   }
-  return { files: inspected, issues };
+  return issues;
 }

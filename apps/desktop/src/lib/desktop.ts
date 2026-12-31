@@ -10,7 +10,7 @@ import type { WorkspacePreparationRun, WorkspacePreparationSettings } from "../t
 import type { Project, ProjectIntakePlan } from "../types/project";
 import type { AcceptClosingRemaining, AcceptExecution, AcceptPreparation, AcceptPreflight, Change } from "../types/change";
 import type { OpenSpecInitResult, OpenSpecRuntimeStatus, OpenSpecUninstallResult, PrincipleRecord, ProjectGovernanceSelection } from "../types/semantics";
-import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentPermissionMode, AgentSession, AgentTurn, AgentTurnResult, CustomAgentDefinition, SessionMessageSource, SessionSpace, SessionSubject } from "../types/session";
+import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentLaunchSettings, AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentPermissionMode, AgentSession, AgentTurn, AgentTurnResult, CustomAgentDefinition, SessionMessageSource, SessionSpace, SessionSubject } from "../types/session";
 import type { ChangeProjection } from "../types/projection";
 import type { EvidenceRecord } from "../types/evidence";
 import type { EvidenceReviewDetail, EvidenceReviewPage, ReviewPreviewContext } from "../types/evidenceReview";
@@ -314,12 +314,14 @@ export async function revealAttemptWorktree(projectId: string, attemptId: string
   return invoke("reveal_attempt_worktree", { projectId, attemptId });
 }
 
-export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
+export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), draftOriginals?: import("../types/change").Original[], initialSpace?: string, restoration?: { path: string; oid: string; commit: string; target: string }): Promise<Change> {
   return invoke<Change>("create_change", {
     projectId,
     title,
     commandId,
-    ...(delivery ? { delivery } : {}),
+    ...(initialSpace ? { initialSpace } : {}),
+    ...(restoration ? { restoration } : {}),
+    ...(draftOriginals?.length ? { draftOriginals } : {}),
     description,
     specKeys,
     principleKeys,
@@ -337,7 +339,7 @@ export async function setChangeContextChanges(projectId: string, changeId: strin
   return invoke<Change>("set_change_context_changes", { projectId, changeId, contextChangeIds, expectedRevision, outputLocale, commandId: crypto.randomUUID() });
 }
 
-export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
+export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, draftOriginals?: import("../types/change").Original[]): Promise<Change> {
   return invoke<Change>("update_change_draft", {
     projectId,
     changeId,
@@ -347,7 +349,7 @@ export async function updateChangeDraft(projectId: string, changeId: string, exp
     specKeys,
     principleKeys,
     destinationRef,
-    ...(delivery ? {delivery} : {}),
+    ...(draftOriginals ? { draftOriginals } : {}),
     commandId: crypto.randomUUID(),
     outputLocale,
   });
@@ -550,6 +552,14 @@ export async function cancelAgentConnectorInstall(adapter: string): Promise<bool
   return invoke<boolean>("cancel_agent_connector_install", { adapter });
 }
 
+export function setAgentLaunchSettings(adapter: string, settings: AgentLaunchSettings, expectedRevision: string) {
+  return invoke<AgentConfiguration>("set_agent_launch_settings", { adapter, settings, expectedRevision });
+}
+
+export function removeAgentConnector(adapter: string, version: string) {
+  return invoke<void>("remove_agent_connector", { adapter, version });
+}
+
 export async function setCustomAgents(customAgents: CustomAgentDefinition[], expectedRevision: string): Promise<AgentConfiguration> {
   return invoke<AgentConfiguration>("set_custom_agents", { customAgents, expectedRevision });
 }
@@ -624,8 +634,8 @@ export async function editInterruptedAgentMessage(sessionId: string, eventId: st
 
 
 
-export async function cancelAgentTurn(sessionId: string): Promise<void> {
-  return invoke("cancel_agent_turn", { sessionId });
+export async function cancelAgentTurn(sessionId: string, target?: { projectId: string; targetTurnId: string }): Promise<boolean> {
+  return invoke("cancel_agent_turn", { sessionId, ...target });
 }
 
 export async function archiveAgentSession(sessionId: string, expectedRevision: number): Promise<AgentSession> {
@@ -895,8 +905,8 @@ export async function recoverEvidenceReview(projectId: string, changeId: string,
   return invoke<{ status: "settled" | "resultSaved" }>("recover_evidence_review", { projectId, changeId, reviewSessionId });
 }
 
-export function processSessionInteraction(projectId: string, requestId: string, response: import("../types/agentInteraction").AgentInteractionResponse | null, continueSession: boolean, outputLocale: import("../i18n/locales").Locale): Promise<{ processed: boolean; sourceSessionId: string | null; event: import("../types/session").SessionEvent | null; continuation: { commandId: string; turnId: string | null; error: unknown } | null }> {
-  return invoke("process_session_interaction", { projectId, requestId, response, continueSession, outputLocale });
+export function processSessionInteraction(projectId: string, requestId: string, response: import("../types/agentInteraction").AgentInteractionResponse | null, outputLocale: import("../i18n/locales").Locale): Promise<{ processed: boolean; sourceSessionId: string | null; event: import("../types/session").SessionEvent | null; continuation: { commandId: string; turnId: string | null; error: unknown } | null }> {
+  return invoke("process_session_interaction", { projectId, requestId, response, outputLocale });
 }
 
 export function queryChangeCounts(projectId: string, queries: ChangeListQuery[]): Promise<import("../types/changeQuery").ChangeCountProjection[]> {

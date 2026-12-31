@@ -17,5 +17,3 @@ pub(crate) use process::{
     scopes_for_attempt_outcomes, scopes_for_project, settled_run_target, spawn_protocol,
     validate_active,
 };
-#[cfg(test)]
-pub(crate) use process::{spawn_process, stop_owned_group, validate_current};

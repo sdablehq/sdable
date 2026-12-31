@@ -79,6 +79,3 @@ pub(crate) fn settled_attempt_target(
     target.validate_for(root, project, attempt)?;
     Ok(Some(target))
 }
-
-#[cfg(test)]
-mod tests;

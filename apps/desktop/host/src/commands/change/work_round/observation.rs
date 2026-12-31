@@ -24,16 +24,6 @@ impl Slot {
     }
 }
 
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn is_idle(state: &RegistryState, project: &ProjectId) -> bool {
-    state
-        .work_round_observers
-        .lock()
-        .unwrap()
-        .get(project)
-        .is_none_or(|slot| !slot.active && !slot.pending())
-}
-
 pub(super) fn start_lock(
     state: &RegistryState,
     project: &ProjectId,

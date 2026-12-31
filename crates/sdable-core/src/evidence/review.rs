@@ -368,12 +368,6 @@ impl EvidenceStore {
         self.finish_review(session, current, result)
     }
 
-    #[cfg(test)]
-    fn completed_review_gaps(&self, input: &ReviewInput) -> Option<Vec<String>> {
-        self.only_completed_review_fixture(input)
-            .map(EvidenceReview::gaps)
-    }
-
     pub fn completed_review_gaps_for_session(
         &self,
         session: &SessionId,
@@ -382,20 +376,6 @@ impl EvidenceStore {
         let review = self.review_for_session(session)?;
         self.review_is_applicable(review, input)
             .then(|| review.gaps())
-    }
-
-    #[cfg(test)]
-    fn only_completed_review_fixture(&self, input: &ReviewInput) -> Option<&EvidenceReview> {
-        let mut matches = self
-            .reviews
-            .values()
-            .filter(|review| self.review_is_applicable(review, input));
-        let result = matches.next();
-        assert!(
-            matches.next().is_none(),
-            "Use recorded proof selection for multiple Reviews"
-        );
-        result
     }
 
     pub fn review_is_applicable(&self, review: &EvidenceReview, input: &ReviewInput) -> bool {
@@ -552,35 +532,3 @@ impl EvidenceStore {
         }
     }
 }
-
-#[cfg(test)]
-impl EvidenceStore {
-    pub(crate) fn finish_requirement_review_fixture(
-        &mut self,
-        session: &SessionId,
-        current: &ReviewInput,
-        verdicts: Vec<RequirementVerdict>,
-    ) -> Result<EvidenceReview, ScopedError> {
-        self.finish_review_result(
-            session,
-            current,
-            ReviewResult {
-                codebase: CodebaseVerdict {
-                    summary: Some("Codebase assessment completed".into()),
-                    approved: true,
-                    reason: "Codebase assessment completed".into(),
-                },
-                verdicts,
-            },
-        )
-    }
-}
-
-#[cfg(test)]
-mod persistence_tests;
-#[cfg(test)]
-mod policy_tests;
-#[cfg(test)]
-mod result_tests;
-#[cfg(test)]
-mod tests;

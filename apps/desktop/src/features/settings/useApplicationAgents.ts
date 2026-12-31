@@ -43,7 +43,10 @@ export function applyAgentConfiguration(configuration: AgentConfiguration) {
   applicationStore.setState(data => ({
     agentConfiguration: configuration,
     ...(changed ? {
-      agentCatalog: { ...data.agentCatalog, connectionLayers: [] },
+      agentCatalog: data.agentCatalog.configurationRevision === configuration.revision ? data.agentCatalog : {
+        configurationRevision: "", entries: {}, definitions: data.agentCatalog.definitions,
+        customAgents: configuration.customAgents, connectionLayers: [],
+      },
       agentFeedback: {
         ...data.agentFeedback, catalogHistorical: false, catalogReadError: null,
         settingsError: data.agentFeedback.settingsError === data.agentFeedback.catalogReadError ? null : data.agentFeedback.settingsError,

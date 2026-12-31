@@ -16,6 +16,7 @@ pub(crate) struct PreparedAgentInput {
     input: AgentInput,
     binding: AgentInputBinding,
     display: AgentInputDisplay,
+    pub(crate) notifications: Option<super::notifications::Source>,
 }
 
 impl PreparedAgentInput {
@@ -29,6 +30,7 @@ impl PreparedAgentInput {
             input,
             binding,
             display,
+            notifications: None,
         })
     }
 
@@ -223,6 +225,17 @@ impl<'de> Deserialize<'de> for AgentInputClaim {
 }
 
 pub(crate) trait AcpPrompt {
+    fn admission(&self) -> Option<&super::supervisor::Admission> {
+        None
+    }
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        None
+    }
+
+    fn output_schema(&self) -> Option<&Value> {
+        None
+    }
+
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput>;
 
     fn content_blocks(
@@ -256,13 +269,6 @@ impl AcpPrompt for &str {
     }
 }
 
-impl AcpPrompt for &String {
-    fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
-        self.as_str().text_blocks()
-    }
-}
-
-#[cfg(test)]
 impl AcpPrompt for String {
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
         self.as_str().text_blocks()
@@ -270,6 +276,9 @@ impl AcpPrompt for String {
 }
 
 impl AcpPrompt for PreparedAgentInput {
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        self.notifications.as_ref()
+    }
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
         Ok(text_blocks(&self.input.user_message))
     }
@@ -292,9 +301,18 @@ impl AcpPrompt for PreparedAgentInput {
     }
 }
 
-impl AcpPrompt for &PreparedAgentInput {
+impl<T: AcpPrompt + ?Sized> AcpPrompt for &T {
+    fn admission(&self) -> Option<&super::supervisor::Admission> {
+        (**self).admission()
+    }
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        (**self).notifications()
+    }
+    fn output_schema(&self) -> Option<&Value> {
+        (**self).output_schema()
+    }
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
-        (*self).text_blocks()
+        (**self).text_blocks()
     }
 
     fn content_blocks(
@@ -303,15 +321,15 @@ impl AcpPrompt for &PreparedAgentInput {
         images: &[String],
         image_offsets: &[usize],
     ) -> Result<Vec<Value>, ErrorInput> {
-        (*self).content_blocks(provider, images, image_offsets)
+        (**self).content_blocks(provider, images, image_offsets)
     }
 
     fn requires_supplement(&self) -> bool {
-        (*self).requires_supplement()
+        (**self).requires_supplement()
     }
 
     fn supplement_meta(&self) -> Option<Value> {
-        Some(PreparedAgentInput::supplement_meta(self))
+        (**self).supplement_meta()
     }
 }
 
@@ -478,6 +496,3 @@ fn validate_input(
     }
     display.validate_human_input(&input.user_message)
 }
-
-#[cfg(test)]
-mod tests;

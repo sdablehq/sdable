@@ -459,9 +459,3 @@ fn record_warmup(adapter: &str, generation: u64, duration_ms: u64, result: &str)
         }),
     );
 }
-
-#[cfg(test)]
-mod adapter_probe_tests;
-
-#[cfg(test)]
-mod tests;

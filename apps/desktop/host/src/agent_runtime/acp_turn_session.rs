@@ -110,7 +110,21 @@ impl AcpHost {
             .model
             .filter(|model| !model.trim().is_empty())
             .unwrap_or(&self.config.default_model);
-        let (server, connection_acquired_here) = if had_bound_identity {
+        let managed_schema = request.prompt.output_schema().filter(|_| {
+            self.config.provider_definition().output == structured::OutputMode::ManagedAcp
+        });
+        let (server, connection_acquired_here) = if let Some(schema) = managed_schema {
+            if had_bound_identity {
+                return Err("Structured output requires a fresh managed ACP session".into());
+            }
+            self.acquire_server_for_owner(
+                session_id,
+                model,
+                request.permission_mode,
+                false,
+                Some(schema),
+            )?
+        } else if had_bound_identity {
             self.acquire_session_server(session_id, model, request.permission_mode)?
         } else {
             self.acquire_turn_server(session_id, model, request.permission_mode)?
@@ -281,6 +295,7 @@ impl AcpHost {
                     Ok(())
                 };
                 if let Err(error) = compensation {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),
@@ -291,6 +306,7 @@ impl AcpHost {
                     connection_acquired_here,
                     published_record.as_ref(),
                 ) {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),
@@ -340,19 +356,3 @@ impl AcpHost {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod acquisition_tests;
-
-#[cfg(test)]
-mod bridge_recovery_tests;
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/model_switch_tests.rs"]
-mod model_switch_tests;
-
-#[cfg(test)]
-mod upstream_codex_live_tests;

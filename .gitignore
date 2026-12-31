@@ -31,9 +31,8 @@ target/
 
 # Local developer credentials and verification records; never packaged or committed.
 /config/local/
-.vitest/
 
-# Local verification evidence is not part of the published test library.
+# Retired local reports and state stay private.
 /quality/changes/
 /quality/reports/
 

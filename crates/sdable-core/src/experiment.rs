@@ -125,7 +125,7 @@ impl Operation {
                     params![target,space,checked_title(title)?,source,stamp])?;
                 if !space.is_empty() {
                     db.execute(
-                        "INSERT INTO experiment_spaces(experiment,space) VALUES(?1,?2)",
+                        "INSERT INTO exploration_experiment_homes(experiment,space) VALUES(?1,?2)",
                         params![target, space],
                     )?;
                 }
@@ -210,7 +210,7 @@ impl Operation {
             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![experiment,revision,action,target,source,recorder,citation,self.quote(),stamp])?;
         db.execute("INSERT INTO exploration_activity(session,space,kind,event,created)
-            SELECT ?1,l.space,'experiment',?2,?3 FROM experiment_spaces l JOIN exploration_spaces s ON s.id=l.space
+            SELECT ?1,l.space,'experiment',?2,?3 FROM exploration_experiment_homes l JOIN exploration_spaces s ON s.id=l.space
              WHERE l.experiment=?2 AND NOT s.archived", params![source.unwrap_or(""),experiment,stamp])?;
         Ok(())
     }
@@ -236,7 +236,7 @@ fn checked_title(value: &str) -> Result<&str> {
 }
 
 fn advance(db: &Connection, space: &str, id: &str, revision: i64) -> Result<()> {
-    if db.execute("UPDATE exploration_experiments SET revision=revision+1 WHERE id=?1 AND (?2='' OR EXISTS(SELECT 1 FROM experiment_spaces WHERE experiment=?1 AND space=?2)) AND revision=?3 AND finished IS NULL",
+    if db.execute("UPDATE exploration_experiments SET revision=revision+1 WHERE id=?1 AND (?2='' OR EXISTS(SELECT 1 FROM exploration_experiment_homes WHERE experiment=?1 AND space=?2)) AND revision=?3 AND finished IS NULL",
         params![id,space,revision])?!=1{
         return Err("The experiment changed, is closed or is no longer linked to that space".into())
     }
@@ -293,7 +293,7 @@ pub(crate) fn publication(
     let (entry,finalized):(String,bool)=db.query_row(
         "SELECT e.entry,e.finalized FROM exploration_editions e JOIN exploration_works w ON w.id=e.artifact
          JOIN exploration_experiments x ON x.id=w.experiment
-         WHERE (?1='' OR x.origin_space=?1 OR EXISTS(SELECT 1 FROM experiment_spaces WHERE experiment=x.id AND space=?1)
+         WHERE (?1='' OR x.origin_space=?1 OR EXISTS(SELECT 1 FROM exploration_experiment_homes WHERE experiment=x.id AND space=?1)
                 OR EXISTS(SELECT 1 FROM exploration_holds WHERE version=e.id AND owner=?4))
               AND e.id=?2 AND e.manifest=?3 AND e.released IS NULL",
         params![space,version,manifest,owner],|r|Ok((r.get(0)?,r.get(1)?)))

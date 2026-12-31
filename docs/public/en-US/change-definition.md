@@ -27,6 +27,8 @@ A change has a `title` and a `description`. Write intent, boundaries and desired
 
 The description appears above the document tabs. If a valid plan is missing, the description stays visible. Changing the base branch requires confirmation and clears the plan and derived requirements. Canceling, viewing the page or receiving commits on the same branch leaves them intact.
 
+You can select snapshots as reference material in a new draft. Starting from a snapshot preselects that version. Selecting a snapshot creates no requirements. Link each selected snapshot to one or more existing requirements in the definition, or remove it from the draft. Check the scope before confirmation. Implementers and reviewers use the same pinned versions. Changing a reference or its scope requires a new confirmation.
+
 # Create and revise a plan
 
 Use `sdable_create_change` for lightweight creation. Agents prepare plans with `sdable_create_definition_plan`, `sdable_edit_definition_plan` and `sdable_list_definition_plans`. After a person confirms the exact review in the dedicated UI, the host sends the saved review to Core. A project plan creates a separate draft. Saving into an existing draft retains its description.[^host-save]

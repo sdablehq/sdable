@@ -4,11 +4,12 @@ use std::{collections::BTreeMap, ffi::OsString};
 
 static CUSTOM_PROVIDER: CustomProvider = CustomProvider;
 pub(super) static CUSTOM: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::Prompt,
     acp: &CUSTOM_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: None,
-        model_parameters_from_session: false,
+        model_parameters_from_session: true,
         service_tier_config_id: None,
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&CUSTOM_PROVIDER),

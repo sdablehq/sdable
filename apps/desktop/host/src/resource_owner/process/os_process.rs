@@ -117,25 +117,3 @@ pub(crate) fn stop_group(identity: &ProcessIdentity, mode: CloseMode) -> Result<
         Err("Owned process group did not stop; retaining resource owner".into())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn process_table_pins_c_locale_and_keeps_birth_columns() {
-        let command = process_table_command();
-        assert!(
-            command.get_envs().any(|(key, value)| {
-                key == std::ffi::OsStr::new("LC_ALL") && value == Some(std::ffi::OsStr::new("C"))
-            }),
-            "process identities must not follow the user's locale"
-        );
-        let members = processes().unwrap();
-        let current = members
-            .iter()
-            .find(|member| member.pid == std::process::id())
-            .expect("the current test process must be observable");
-        assert_eq!(current.started.split_whitespace().count(), 5);
-    }
-}

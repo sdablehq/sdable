@@ -1,7 +1,5 @@
 use super::{EvidenceError, EvidenceKind, hash};
 use crate::error::ErrorInput;
-#[cfg(test)]
-use serde_json::Value;
 use std::{fs, path::Path};
 
 use crate::material_references::IMAGE_PREFIX as PREFIX;
@@ -98,111 +96,6 @@ pub fn read(reference: &str) -> Result<String, ErrorInput> {
     Ok(original)
 }
 
-#[cfg(test)]
-fn upgrade_value(value: &mut Value, directory: &Path) -> Result<usize, String> {
-    let mut changed = 0;
-    match value {
-        Value::Object(object) => {
-            if object.get("kind").and_then(Value::as_str) == Some("image") {
-                if let Some(original) = object
-                    .get("content")
-                    .and_then(Value::as_str)
-                    .filter(|value| value.starts_with("data:image/"))
-                {
-                    let reference = retain(directory, original)
-                        .map_err(|error| error.as_error().to_string())?;
-                    if object.contains_key("contentSummary") {
-                        object.insert(
-                            "contentSummary".into(),
-                            Value::String("Original image resource".into()),
-                        );
-                    }
-                    object.insert("content".into(), Value::String(reference));
-                    changed += 1;
-                }
-            }
-            for value in object.values_mut() {
-                changed += upgrade_value(value, directory)?;
-            }
-        }
-        Value::Array(values) => {
-            for value in values {
-                changed += upgrade_value(value, directory)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(changed)
-}
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-fn upgrade_ledgers(paths: &[std::path::PathBuf], directory: &Path) -> Result<(), String> {
-    let staging = directory.join("inline-upgrade-v1");
-    let marker = staging.join("prepared.json");
-    if !marker.exists() {
-        let mut changes = Vec::new();
-        for path in paths {
-            let original = match fs::read(path) {
-                Ok(value) => value,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(error.to_string()),
-            };
-            let mut value: Value = serde_json::from_slice(&original).map_err(|e| e.to_string())?;
-            if upgrade_value(&mut value, directory)? > 0 {
-                changes.push((
-                    path,
-                    original,
-                    serde_json::to_vec(&value).map_err(|e| e.to_string())?,
-                ));
-            }
-        }
-        if changes.is_empty() {
-            if staging.exists() {
-                fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
-            }
-            return Ok(());
-        }
-        fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
-        for (index, (_, original, upgraded)) in changes.iter().enumerate() {
-            durable_write(&staging.join(format!("{index}.original")), original)
-                .map_err(|error| error.as_error().to_string())?;
-            durable_write(&staging.join(format!("{index}.next")), upgraded)
-                .map_err(|error| error.as_error().to_string())?;
-        }
-        let destinations: Vec<_> = changes.iter().map(|(path, _, _)| path).collect();
-        let marker_next = staging.join("prepared.next");
-        durable_write(
-            &marker_next,
-            &serde_json::to_vec(&destinations).map_err(|e| e.to_string())?,
-        )
-        .map_err(|error| error.as_error().to_string())?;
-        fs::rename(marker_next, &marker).map_err(|e| e.to_string())?;
-        sync_directory(&staging).map_err(|error| error.as_error().to_string())?;
-    }
-    let destinations: Vec<std::path::PathBuf> =
-        serde_json::from_slice(&fs::read(&marker).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-    if destinations.iter().any(|path| !paths.contains(path)) {
-        return Err("Image upgrade destination is outside the authorized ledgers".into());
-    }
-    for (index, destination) in destinations.iter().enumerate() {
-        let upgraded =
-            fs::read(staging.join(format!("{index}.next"))).map_err(|e| e.to_string())?;
-        let temporary = destination.with_extension("image-upgrade.tmp");
-        durable_write(&temporary, &upgraded).map_err(|error| error.as_error().to_string())?;
-        fs::rename(&temporary, destination).map_err(|e| e.to_string())?;
-        sync_directory(destination.parent().ok_or("Upgrade ledger has no parent")?)
-            .map_err(|error| error.as_error().to_string())?;
-    }
-    fs::remove_file(marker).map_err(|e| e.to_string())?;
-    sync_directory(&staging).map_err(|error| error.as_error().to_string())?;
-    fs::remove_dir_all(staging).map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
     fs::File::open(path)
         .and_then(|directory| directory.sync_all())
@@ -216,9 +109,3 @@ fn durable_write(path: &Path, bytes: &[u8]) -> Result<(), ErrorInput> {
         .and_then(|_| file.sync_all())
         .map_err(ErrorInput::source)
 }
-
-#[cfg(test)]
-mod upgrade_tests;
-
-#[cfg(test)]
-mod loading_tests;

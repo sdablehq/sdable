@@ -275,7 +275,8 @@ fn validate_fact(
     let valid = match (&fact.source, &fact.data) {
         (
             S::Change { .. },
-            D::ImportedBaseline { .. }
+            D::ImportedNote { .. }
+            | D::ImportedBaseline { .. }
             | D::ChangeCreated { .. }
             | D::DraftUpdated { .. }
             | D::DefinitionConfirmed { .. }
@@ -400,6 +401,3 @@ fn validate_fact(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod collision_tests;

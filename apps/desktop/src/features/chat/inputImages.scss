@@ -1,15 +1,34 @@
 .input-image--composer {
-  width: 56px;
-  height: 56px;
+  width: 122px;
+  height: 122px;
   flex: none;
   object-fit: cover;
-  border-radius: var(--radius-badge);
+  border-radius: var(--radius-dialog);
 }
 
 .assistant-composer__attachment-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 0 0 var(--radius-dialog) var(--radius-dialog);
+  color: var(--color-overlay-contrast);
+  background: color-mix(in srgb, var(--color-overlay) 65%, transparent);
+  font-size: var(--font-size-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.assistant-composer__attachment:not(:has(.input-image--composer)) {
+  padding-right: 30px;
+  min-height: 30px;
+  .assistant-composer__attachment-name { position: static; color: inherit; background: transparent; }
+}
+
+@media (hover: hover) {
+  .assistant-composer__attachment:has(img):not(:hover, :focus-within) {
+    .assistant-composer__attachment-name, .assistant-composer__attachment-remove { opacity: 0; }
+  }
 }
 
 .input-image--message {

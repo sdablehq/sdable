@@ -1,3 +1,5 @@
+import { Concept } from "../../components/ui/Concept";
+import { stageLabel as localizedStage } from "../exploration/SharedRecord";
 import { IconButton } from "../../components/ui/IconButton";
 import { useLayoutEffect, useRef } from "react";
 import { Pagination } from "../../components/ui/Pagination";
@@ -24,6 +26,7 @@ export function ProjectChangeList({ projectId, onOpenChange, stageLabel, t }: {
   const scroll = useRef<HTMLDivElement>(null);
   const selected = useRef<string | null>(null);
   const chinese = t.today === "今天";
+  const label = (stage: ChangeStage) => chinese ? localizedStage(stage, true) : stageLabel(stage);
   const restoring = useRef(true);
 
   useLayoutEffect(() => {
@@ -50,6 +53,12 @@ export function ProjectChangeList({ projectId, onOpenChange, stageLabel, t }: {
   return <section className="project-change-list__panel" aria-label={t.allChanges}>
     <header className="project-change-list__header workspace-page-header" data-tauri-drag-region>
       <h1 className="workspace-page-title">{t.allChanges}</h1>
+      <select className="project-stage-filter" aria-label={chinese ? "变更状态" : "Change status"}
+        value={list.stage ?? ""} onChange={event => list.setStage((event.target.value || undefined) as ChangeStage | undefined)}>
+        <option value="">{chinese ? "全部状态" : "All statuses"}</option>
+        {(["Draft", "Running", "Ready", "Done", "Cancelled"] as const).map(stage =>
+          <option value={stage} key={stage}>{label(stage)}</option>)}
+      </select>
       <form className="project-change-list__search" role="search" onSubmit={event => { event.preventDefault(); list.refresh(); }}>
         <input ref={input} type="search" maxLength={256} aria-label={t.changeListSearch} placeholder={t.changeListSearch} value={list.search} onChange={event => list.setSearch(event.target.value)} />
         <IconButton purpose="assist" type="submit" label={chinese ? "搜索" : "Search"} busy={list.loading}>{list.loading && list.page ? <RefreshIcon className="project-change-list__spinner" size={16} aria-hidden="true" /> : <SearchIcon size={16} aria-hidden="true" />}</IconButton>
@@ -68,9 +77,9 @@ export function ProjectChangeList({ projectId, onOpenChange, stageLabel, t }: {
           {list.page?.items.map(({ change }) => {
             const created = formatChangeTime(change.createdAtMs, "detail");
             return <tr key={change.id} className="project-change-list__row" onClick={() => { selected.current = change.id; onOpenChange(change); }}>
-              <td><button type="button" data-change-id={change.id} className="project-change-list__title" title={change.title}>{change.title}</button></td>
+              <td><button type="button" data-change-id={change.id} className="project-change-list__title" title={change.title}><Concept display="icon" kind="change" /> {change.title}</button></td>
               <td><time dateTime={created.dateTime}>{created.text || (chinese ? "创建时间未知" : "Unknown creation time")}</time></td>
-              <td><span className="project-change-list__stage" data-stage={change.stage}>{stageLabel(change.stage)}</span></td>
+              <td><span className="project-change-list__stage" data-stage={change.stage}>{label(change.stage)}</span></td>
             </tr>;
           })}
         </tbody>

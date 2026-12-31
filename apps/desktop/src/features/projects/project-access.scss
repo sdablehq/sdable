@@ -54,6 +54,8 @@
   min-width: min(214px, calc(100vw - 16px));
   max-width: min(340px, calc(100vw - 16px));
   padding: 4px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
   color: var(--color-text);
   font-size: var(--font-size-body);
 
@@ -80,7 +82,7 @@
     cursor: text;
   }
 
-  &__return {
+  .board-nav__link, &__return {
     @include mixins.focus-ring;
     display: flex;
     align-items: center;

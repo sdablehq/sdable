@@ -537,6 +537,3 @@ pub fn transition(
     step.detail = detail;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

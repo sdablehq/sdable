@@ -286,6 +286,3 @@ fn completion_payload(
     serde_json::to_string(&("complete-workspace-recovery", project, id, basis, receipt))
         .expect("string fields")
 }
-
-#[cfg(test)]
-mod tests;

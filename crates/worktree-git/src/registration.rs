@@ -3,6 +3,10 @@ use super::*;
 #[serde(rename_all = "camelCase")]
 pub struct Registration {
     pub git_dir: PathBuf,
+    // Historical approvals without an identity deserialize, but cannot
+    // authorize replacing a registration on a subsequent recovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) identity: Option<DirectoryIdentity>,
     gitdir: String,
     commondir: String,
     head: String,
@@ -167,6 +171,11 @@ pub fn inspect_registration<G: Git>(
             ));
         }
         target = Some(Registration {
+            identity: if DirectoryIdentity::require().is_ok() {
+                Some(DirectoryIdentity::read(&metadata)?)
+            } else {
+                None
+            },
             git_dir: dir,
             gitdir,
             commondir,

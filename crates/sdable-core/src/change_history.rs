@@ -139,6 +139,3 @@ fn json(value: &impl Serialize) -> Result<String, AuthorityError> {
 fn sql_number(value: u64) -> Result<i64, AuthorityError> {
     i64::try_from(value).map_err(error)
 }
-
-#[cfg(test)]
-mod tests;

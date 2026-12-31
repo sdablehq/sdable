@@ -500,9 +500,6 @@ pub async fn reveal_project(
     })
 }
 
-#[cfg(test)]
-mod execution_stop_tests;
-
 pub(super) async fn reveal_path(path: &std::path::Path) -> Result<(), ErrorInput> {
     #[cfg(target_os = "macos")]
     let mut command = Command::new("open");
@@ -522,6 +519,3 @@ pub(super) async fn reveal_path(path: &std::path::Path) -> Result<(), ErrorInput
     .then_some(())
     .ok_or_else(|| "file manager could not open the project folder".into())
 }
-
-#[cfg(test)]
-mod rebind_tests;

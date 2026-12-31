@@ -22,18 +22,11 @@ mod application;
 mod exit;
 mod maintenance;
 pub(crate) use maintenance::resume_after_cancelled_exit;
-#[cfg(test)]
-pub(crate) use maintenance::start_session_sweep;
 mod project;
 mod project_activation;
 mod project_close_worker;
 mod project_closing;
 mod recovery;
-#[cfg(feature = "native-acceptance-test-support")]
-pub(crate) use recovery::probe::{
-    check_health, healthy_project, register as register_probe_projects, run_activation_probe,
-    run_recovery_probe,
-};
 
 const EVENT: &str = "sdable-storage-preparation";
 const PROJECT_SCOPE: ErrorScope = ErrorScope::named("projectPreparation");
@@ -665,6 +658,3 @@ pub(crate) fn request_preparation_exit(
         Ok(())
     })
 }
-
-#[cfg(test)]
-mod tests;

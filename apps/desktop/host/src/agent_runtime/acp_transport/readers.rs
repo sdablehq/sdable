@@ -80,6 +80,26 @@ impl ReaderState {
                     }
                 }
                 agents::JsonRpcEnvelope::Request {
+                    method: super::super::notifications::METHOD,
+                    ..
+                } if matches!(self.provider, AcpProviderId::Claude | AcpProviderId::Codex) => {
+                    if let Some(session) =
+                        value.pointer("/params/sessionId").and_then(Value::as_str)
+                        && let Some(sender) = routes.session(session)
+                    {
+                        let _ = sender.send(value);
+                    }
+                }
+                // Cancellation carries only the peer's request ID. Do not open a
+                // second interaction or answer twice for an in-flight ID.
+                agents::JsonRpcEnvelope::Request {
+                    method: "session/request_permission" | "elicitation/create",
+                    id,
+                    ..
+                } if self.permissions.has_pending(id) || self.elicitations.has_pending(id) => {
+                    continue;
+                }
+                agents::JsonRpcEnvelope::Request {
                     method: "session/request_permission",
                     ..
                 } => {
@@ -95,13 +115,10 @@ impl ReaderState {
                 agents::JsonRpcEnvelope::Notification {
                     method: "$/cancel_request",
                     ..
-                } if self.connection_capabilities.lock().is_ok_and(|matrix| {
-                    matrix.supports(
-                        super::super::connection_capabilities::ConnectionCapability::Elicitation,
-                    )
-                }) =>
-                {
-                    if let Some(id) = value.pointer("/params/requestId") {
+                } => {
+                    if let Some(id) = value.pointer("/params/requestId")
+                        && !self.permissions.cancel_request(id)
+                    {
                         self.elicitations.cancel_request(id);
                     }
                 }
@@ -199,10 +216,11 @@ pub(super) fn start(
     process.start_reader(
         "acpStderr",
         move || {
+            let mut diagnostics = agents::DiagnosticLines::default();
             for line in BufReader::new(stderr).lines() {
                 let line = line.map_err(ErrorInput::from)?;
                 crate::runtime_log::agent_timing::acp_sidecar_line(&session_id, &line);
-                eprintln!("{label} ACP server: {line}");
+                eprintln!("{label} ACP server: {}", diagnostics.redact(&line));
             }
             Ok(())
         },
@@ -218,6 +236,3 @@ pub(in crate::agent_runtime) fn closed_error(value: &Value) -> Option<ScopedErro
         .filter(|closed| *closed)?;
     crate::response::error_from_response(value.get("failure")?)
 }
-
-#[cfg(test)]
-mod tests;

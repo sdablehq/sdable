@@ -107,7 +107,7 @@ export function VoiceInput({ locale, onInsertText, onActive }: {
 
   if (!active) return <button className="assistant-composer__icon-button" type="button"
     title={copy.chatVoice} aria-label={copy.chatVoice} onClick={() => void begin("cached")}>
-    <MicIcon size={16} aria-hidden="true" />
+    <MicIcon size={18} aria-hidden="true" />
   </button>;
 
   const labels = {

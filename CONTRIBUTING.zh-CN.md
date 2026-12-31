@@ -12,17 +12,17 @@
 
 ## 构建、测试与提交
 
-在 Apple Silicon Mac 上按 [README](README.zh-CN.md#从源码构建) 准备开发环境。在仓库根目录运行 `pnpm setup`、`pnpm typecheck` 和与改动相关的测试。说明已完成的验证和缺少的环境，尤其是原生界面和需要凭据的路径。详见[测试工作台](docs/public/testing-workbench.md)。
+在运行 macOS 14 或更高版本的 Apple Silicon Mac 上按 [README](README.zh-CN.md#从源码构建) 准备开发环境。在仓库根目录运行 `pnpm setup`、`pnpm test:fast` 和相关构建或迁移检查。产品行为变更请在真实应用中走相关的 [Golden Journey](docs/plans/golden-journeys.md)。说明已完成的验证和缺少的环境，尤其是原生界面和需要凭据的路径。详见[验收指南](docs/public/testing-workbench.md)。
 
 将范围明确的改动提交到独立分支，向 `main` 提交 PR 并与其保持同步。检查覆盖依赖边界、数据库布局与迁移、macOS 升级及重开。发布候选还要核对版本和更新日志。参见[合入检查与本地命令](docs/development.md#合入主分支)。
 
 ## 对外内容
 
-公开文档和贡献指南同步更新中英文版本，并保留双向链接。应用和连接器目录独立发布。在相应产品的 `CHANGELOG.md` 中按英文、简体中文的顺序写同一组变更，确保版本、代码标识和升级警告一致。详见[发布候选与定稿](docs/public/release-framework.md)。
+公开文档和贡献指南同步更新中英文版本，并保留双向链接。应用和连接器目录独立发布。请按 Conventional Commits 规范用英文概括用户可感知的变化，候选默认生成英文说明，开启模型后自动生成双语说明。如在 `CHANGELOG.md` 补充简体中文，请放在英文后，确保版本、代码标识和升级警告一致。详见[发布候选与定稿](docs/public/release-framework.md)。
 
 ## 代码审查
 
-[源码规模规则](quality/config/source-size-policy.ts)规定行为源码默认上限为 1000 个物理行。编辑到 900 行时，按职责或状态归属拆分，原文件和拆出的文件各自控制在 800 个非空行以内。复查调用方与失败路径。只格式化改动涉及的文件，全仓格式化单独提交。
+行为源码默认上限为 1000 个物理行。编辑到 900 行时，按职责或状态归属拆分，原文件和拆出的文件各自控制在 800 个非空行以内。复查调用方与失败路径。只格式化改动涉及的文件，全仓格式化单独提交。
 
 生产代码避免新增断言、调试断言、类型断言和用于强制假设的 panic。用类型、构造器或存储约束表达不变量，在负责该操作的边界按[错误契约](openspec/specs/diagnostics/occurrences/spec.md)处理可预期的失败。
 

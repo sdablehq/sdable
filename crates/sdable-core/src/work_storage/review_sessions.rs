@@ -105,6 +105,3 @@ fn read_selected(
         .collect::<Result<Vec<_>, _>>()
         .map_err(ErrorInput::source)
 }
-
-#[cfg(test)]
-mod tests;

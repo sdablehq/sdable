@@ -47,7 +47,7 @@
 
 </details>
 
-一份定稿可以供多项变更引用。继续修改工作稿，已引用的版本保持不变。也可以直接从项目新建变更，在「参考材料」中添加定稿。每添加一份定稿，系统会生成一个可编辑的验收项。
+一份定稿可以供多项变更引用。创建变更时可以在「参考材料」中选择定稿。确认定义时，逐项核对哪些验收项需要对照这份定稿。后续修改工作稿不会改变已引用的版本。
 
 ## 验收项与复核证据
 
@@ -79,11 +79,11 @@
 
 ## 安装与升级
 
-在 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。旧版用户请先手动安装 0.2.3 或更高版本。此后可在「设置 → 关于」查看新版说明、下载更新并选择重启时间。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
+在运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。旧版用户请先手动安装 0.2.3 或更高版本。此后可在「设置 → 关于」查看新版说明、下载更新并选择重启时间。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
 
 ## 从源码构建
 
-需要 Apple Silicon Mac、Xcode Command Line Tools、Node.js 24+、pnpm 11.5.0 和支持 Rust 2024 edition 的稳定工具链。以下命令在仓库根目录执行。
+需要运行 macOS 14 或更高版本的 Apple Silicon Mac、Xcode Command Line Tools、Node.js 24+、pnpm 11.5.0 和支持 Rust 2024 edition 的稳定工具链。以下命令在仓库根目录执行。
 
 ```sh
 pnpm setup
@@ -106,11 +106,11 @@ open target/release/bundle/macos/Sdable.app
 ```sh
 pnpm dev                 # 启动前端开发服务器
 pnpm typecheck           # 类型检查
-pnpm test:fast           # 快速测试
+pnpm test:fast           # 快速工程检查
 pnpm check:architecture  # 检查模块依赖边界
 ```
 
-[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [测试工作台](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
+[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [工程检查与实机验收](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
 
 ## 许可
 

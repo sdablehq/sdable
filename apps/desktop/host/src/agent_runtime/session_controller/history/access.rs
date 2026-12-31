@@ -1,5 +1,12 @@
 use super::*;
 
+struct HistoryBinding {
+    adapter: String,
+    provider: String,
+    workspace: String,
+    permission: agents::AgentPermissionMode,
+}
+
 impl SessionController {
     pub fn history_read_required(
         &self,
@@ -25,6 +32,49 @@ impl SessionController {
     ) {
         self.history.leave_turn(session_id);
     }
+
+    fn history_binding(
+        &self,
+        adapter: &str,
+        session_id: &str,
+        native_turn: Option<&str>,
+    ) -> Result<HistoryBinding, ErrorInput> {
+        let id = SessionId::from(session_id.to_owned());
+        let store = self.read_session(&id)?;
+        let session = store.session(&id).ok_or("Unknown history Session")?;
+        if session.adapter != adapter {
+            return Err("History adapter differs from the persisted Provider binding".into());
+        }
+        let provider = session
+            .provider_session_id
+            .ok_or("Provider Session identity is unknown")?;
+        let workspace = session
+            .provider_workspace
+            .ok_or("Provider Workspace identity is unknown")?;
+        if let Some(turn) = native_turn
+            && !store
+                .turn_for_provider_turn(&id, &provider, turn)
+                .is_some_and(|turn| turn.status.is_terminal())
+        {
+            return Err("Exact native Turn has no terminal Core binding".into());
+        }
+        let permission = store
+            .turns_for_session(&id)
+            .into_iter()
+            .max_by(|a, b| (a.started_at_ms, &a.id).cmp(&(b.started_at_ms, &b.id)))
+            .and_then(|turn| turn.permission_mode)
+            .map(|mode| serde_json::from_value(json!(mode)))
+            .transpose()
+            .map_err(ErrorInput::source)?
+            .unwrap_or(agents::AgentPermissionMode::RequestApproval);
+        Ok(HistoryBinding {
+            adapter: session.adapter,
+            provider,
+            workspace,
+            permission,
+        })
+    }
+
     pub fn read_agent_history_page(
         &self,
         adapter: &str,
@@ -33,95 +83,62 @@ impl SessionController {
         model: &str,
         request: AgentNativeHistoryRequest,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        let id = SessionId::from(session_id.to_owned());
-        let store = self.read_session(&id)?;
-        let session = store.session(&id).ok_or("Unknown history Session")?;
-        if session.provider_session_id.as_deref() != Some(&request.session_id)
-            || session.provider_workspace.as_deref() != cwd.to_str()
+        let binding = self.history_binding(adapter, session_id, request.turn_id.as_deref())?;
+        if binding.provider != request.session_id
+            || cwd.to_str() != Some(binding.workspace.as_str())
         {
             return Err("Native history read differs from the persisted Provider binding".into());
         }
-        if let Some(native_turn) = &request.turn_id {
-            if !store
-                .turn_for_provider_turn(&id, &request.session_id, native_turn)
-                .is_some_and(|turn| turn.status.is_terminal())
-            {
-                return Err("Exact native Turn has no terminal Core binding".into());
-            }
-        }
-        let permission = store
-            .turns_for_session(&id)
-            .into_iter()
-            .max_by(|a, b| (a.started_at_ms, &a.id).cmp(&(b.started_at_ms, &b.id)))
-            .and_then(|turn| turn.permission_mode);
-        drop(store);
-        let permission = permission
-            .map(|mode| serde_json::from_value(json!(mode)))
-            .transpose()
-            .map_err(ErrorInput::source)?
-            .unwrap_or(agents::AgentPermissionMode::RequestApproval);
-        self.runtime
-            .read_native_history_page(adapter, session_id, cwd, model, permission, request)
+        self.runtime.read_native_history_page(
+            &binding.adapter,
+            session_id,
+            cwd,
+            model,
+            binding.permission,
+            request,
+        )
     }
+
     pub fn agent_history_read_mode(
         &self,
         adapter: &str,
         session_id: &str,
         model: &str,
     ) -> Result<AgentHistoryReadMode, ErrorInput> {
-        let id = SessionId::from(session_id.to_owned());
-        let store = self.read_session(&id)?;
-        let permission = store
-            .turns_for_session(&id)
-            .into_iter()
-            .max_by(|a, b| (a.started_at_ms, &a.id).cmp(&(b.started_at_ms, &b.id)))
-            .and_then(|turn| turn.permission_mode);
-        drop(store);
-        let permission = permission
-            .map(|mode| serde_json::from_value(json!(mode)))
-            .transpose()
-            .map_err(ErrorInput::source)?
-            .unwrap_or(agents::AgentPermissionMode::RequestApproval);
-        self.runtime
-            .history_read_mode(adapter, session_id, model, permission)
+        let binding = self.history_binding(adapter, session_id, None)?;
+        self.runtime.history_read_mode_bound(
+            &binding.adapter,
+            session_id,
+            model,
+            binding.permission,
+            Some((&binding.provider, Path::new(&binding.workspace))),
+        )
     }
-    pub fn read_agent_history_replay(
+
+    pub(crate) fn read_agent_history_with_resources(
         &self,
         adapter: &str,
         session_id: &str,
         cwd: &Path,
         model: &str,
+        resolve: impl FnOnce() -> Result<Vec<PathBuf>, ErrorInput>,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        let id = SessionId::from(session_id.to_owned());
-        let store = self.read_session(&id)?;
-        let session = store.session(&id).ok_or("Unknown history Session")?;
-        let provider_session_id = session
-            .provider_session_id
-            .as_deref()
-            .ok_or("Provider Session identity is unknown")?;
-        if session.provider_workspace.as_deref() != cwd.to_str() {
+        let binding = self.history_binding(adapter, session_id, None)?;
+        if cwd.to_str() != Some(binding.workspace.as_str()) {
             return Err("History replay differs from the persisted Provider binding".into());
         }
-        let permission = store
-            .turns_for_session(&id)
-            .into_iter()
-            .max_by(|a, b| (a.started_at_ms, &a.id).cmp(&(b.started_at_ms, &b.id)))
-            .and_then(|turn| turn.permission_mode);
-        drop(store);
-        let permission = permission
-            .map(|mode| serde_json::from_value(json!(mode)))
-            .transpose()
-            .map_err(ErrorInput::source)?
-            .unwrap_or(agents::AgentPermissionMode::RequestApproval);
-        self.runtime.read_full_history(
-            adapter,
+        let roots = resolve()?;
+        self.runtime.read_full_history_with_roots(
+            &binding.adapter,
             session_id,
-            provider_session_id,
+            &binding.provider,
             cwd,
             model,
-            permission,
+            binding.permission,
+            Some(&roots),
         )
     }
+
     pub fn begin_history_load(
         &self,
         session_id: &str,

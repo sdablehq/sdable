@@ -20,6 +20,20 @@ fn project_write_observation(observation: &WriteObservation) -> Option<Value> {
 }
 
 pub(crate) fn project_write(observation: &WriteObservation) {
+    super::operation_trace::event(
+        "storage",
+        observation.operation,
+        "queue",
+        "observed",
+        observation.queue_wait.as_micros() as u64,
+    );
+    super::operation_trace::event(
+        "storage",
+        observation.operation,
+        "lease",
+        observation.outcome.as_str(),
+        observation.lease_hold.as_micros() as u64,
+    );
     if let Some(data) = project_write_observation(observation) {
         super::host_diagnostics::record_observation("projectStorageWrite", data);
     }
@@ -40,6 +54,13 @@ fn session_observation(
 }
 
 pub(crate) fn session_write(project: &str, elapsed: Duration, outcome: &str, busy: bool) {
+    super::operation_trace::event(
+        "storage",
+        "session",
+        "write",
+        outcome,
+        elapsed.as_micros() as u64,
+    );
     if let Some(data) = session_observation(project, elapsed, outcome, busy) {
         super::host_diagnostics::record_observation("sessionWrite", data);
     }
@@ -58,6 +79,3 @@ pub(crate) fn project_guard(project: &str, role: &str, elapsed: Duration) {
         super::host_diagnostics::record_observation("projectStorageGuard", data);
     }
 }
-
-#[cfg(test)]
-mod tests;

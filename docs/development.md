@@ -2,6 +2,10 @@
 
 使用正式版请查阅[安装、备份与回退](public/install.md)，开发环境见[从源码构建](../README.zh-CN.md#从源码构建)。[0.1.0 源码预览](public/source-preview.md)仅保留历史构建说明。
 
+## 桌面应用兼容性
+
+桌面应用支持运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。应用打包配置与随包 Git 运行环境的支持下限必须一致。更换 Git 或 Git LFS 时，核对二进制最低系统要求，并在 macOS 14 上离线验证打开项目、检出和文件传输。
+
 ## OpenSpec 运行时
 
 OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js `>=22.20.0`。生产打包固定 OpenSpec `2.1.1`，将包内容放在 `openspec/package`，并在旁边准备 `openspec/node_modules`；包自身的嵌套依赖仍属于包树。Sdable 不随包提供 Node 运行时。
@@ -26,23 +30,25 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 ```sh
 pnpm run setup
 python3 quality/checks/project-layout.py origin/main
-cargo test --locked -p sdable-core --lib project_storage::database::upgrade
+cargo test --locked -p sdable-core --lib -- project_storage::database::upgrade authority_storage::upgrade_v21
 python3 quality/checks/project-layout.py --desktop-upgrade
 ```
+
+布局 21 在打开旧项目时一次性转换 Change 定义。旧方案中独有的正文和修订建议进入历史记录，只有能唯一匹配验收项的定稿才成为 Definition 引用。未匹配的要求保留原文，草稿需重新确认。若转换会改变运行中或待验收变更的已确认范围，本步会回滚并指出变更 ID。请在原版本中处理该变更后再升级。
+
+历史命令的原始载荷与摘要保存在项目库的 `project_upgrade_archive`，仅用于追溯。运行时只读标准回执。旧讨论也只在库内归档，不再授权执行者读取。升级用例覆盖重开、重复命令、回滚和重试。
 
 最后一条命令在临时目录用已发布的 `v0.1.0` 源码创建布局 1 的空项目，并把副本交给桌面端。另一个带数据样例包含变更草稿、方案回执和项目原则。反例会故意改变字段、写入意外默认值、删除或重复记录。三条指定用例必须分别报告成功。若用例改名，同步更新[检查入口](../quality/checks/project-layout.py)并检查运行日志中的实际用例。无需提供个人数据库、Agent 账户或签名凭据。
 
 ## 检查入口
 
-仓库开发命令要求 Node.js 24 或更新版本。维护的源码脚本以 TypeScript 直接执行；随包运行时入口仍为 JavaScript。TypeScript 工程检查的边界见[测试工作台](public/testing-workbench.md#typescript-工程检查)。
+仓库开发命令要求 Node.js 24 或更新版本。维护的源码脚本以 TypeScript 直接执行；随包运行时入口仍为 JavaScript。TypeScript 工程检查的边界见[工程检查](public/testing-workbench.md#typescript-工程检查)。
 
 ```sh
-pnpm install
-pnpm typecheck
-pnpm build
+pnpm install --frozen-lockfile
+cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml
 pnpm check
-pnpm check:release
-pnpm check -- --list
+pnpm build
 ```
 
 `pnpm build` 验证 TypeScript/Vite 打包，不替代原生选择器、视觉动效或真实 App 的运行验收；它只构建 App 与内部 MCP Host。Preview 运行时使用独立构建与打包命令：
@@ -62,7 +68,7 @@ pnpm package:preview
 `SDABLE_PREVIEW_CODE_SIGN_IDENTITY` 指定的 Developer ID 身份，并对发布归档公证。
 App 只有在用户从 Settings 显式安装后才会下载 Preview 运行时。
 
-`pnpm check` 运行快速确定性计划；`pnpm check:release` 运行完整本地发布计划，包括 Core、Runtime、生产构建和 Playwright Preview/Browser 场景。`pnpm check -- <check-id>` 运行单个叶子检查；`pnpm check -- --list` 查看可用计划和检查。需要凭据或原生环境的 live 检查保持为显式叶子，不进入确定性计划。`pnpm package:app` 在打包后运行聚焦的产物检查，核对可执行文件、OpenSpec 资源和 Node/Preview 运行时的刻意缺席；聚合发布权威仍由 `pnpm check:release` 单独执行。
+`pnpm check` 与 `pnpm test:fast` 在当前工作区直接核对架构、类型和发布结构。`pnpm check:release` 还会检查 Rust 构建、旧库迁移、前端和已有应用包，详见[分项命令](../quality/README.md)。发布验收使用对应的候选包，按[实际旅程](plans/golden-journeys.md)单独记录体验和未验证项。
 
 生产 macOS 应用包使用 `pnpm package:app`。锁定的 OpenSpec 包与清单会进入 `Sdable.app` 资源；Node 仍是显式运行时能力，不随包捆绑。`pnpm package:dmg` 是独立安装包路径，依赖宿主 `hdiutil`，必须在能够创建和调整临时镜像的 macOS 发布主机上验证；`.app` 构建成功不证明 DMG 门禁。
 

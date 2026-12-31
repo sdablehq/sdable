@@ -1,6 +1,9 @@
 import type { UserInputQuestion, UserInputResponse } from "./userInput.ts";
 export type FormField = {
-  type: "string" | "number" | "integer" | "boolean";
+  type: "string" | "number" | "integer" | "boolean" | "array";
+  minItems?: number;
+  maxItems?: number;
+  default?: string | number | boolean | string[];
   title: string;
   description?: string | null;
   enum?: string[] | null;
@@ -53,6 +56,6 @@ export type AgentInteractionRequest = {
     | { kind: "permission"; arguments: { toolCall: PermissionToolCall; options: PermissionOption[]; _meta?: unknown } }
     | { kind: "url"; arguments: { message: string; url: string } };
 };
-export type ElicitationResponse = { action: "accept" | "decline" | "cancel"; content: Record<string, string | number | boolean> | null };
+export type ElicitationResponse = { action: "accept" | "decline" | "cancel"; content: Record<string, string | number | boolean | string[]> | null };
 export type PermissionResponse = { outcome: "selected"; optionId: string } | { outcome: "cancelled" };
 export type AgentInteractionResponse = UserInputResponse | ElicitationResponse | PermissionResponse;

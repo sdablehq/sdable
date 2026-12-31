@@ -1,6 +1,7 @@
+import { Concept } from "../../components/ui/Concept";
 import { useState } from "react";
 import { Dialog } from "../../components/ui/Dialog";
-import { FolderIcon, AddIcon, CloseIcon } from "../../components/ui/icons";
+import { AddIcon, CloseIcon } from "../../components/ui/icons";
 import type { AgentSession } from "../../types/session";
 import { identity, type DirectionIndex, type Write } from "./data";
 
@@ -65,17 +66,18 @@ export function FromConversation({ zh, session, index, linked, show, save }: Pro
     <>
       {updated && updated.id !== linked && (
         <button type="button" onClick={() => show(updated.id)}>
+          <Concept kind="space" display="icon" />
           {zh ? "已保存到空间" : "Saved to space"} · {updated.title} / {identity(index, updated.owner, zh)}
         </button>
       )}
       {current && (
         <button type="button" title={zh ? `打开空间「${current.title}」` : `Open space “${current.title}”`} onClick={() => show(current.id)}>
-          <FolderIcon />
-          {zh ? "空间" : "Space"} · {current.title} / {identity(index, current.owner, zh)}
+          <Concept kind="space" display="icon" />
+          {zh ? "所属空间" : "Space"} · {current.title} / {identity(index, current.owner, zh)}
         </button>
       )}
       <button type="button" onClick={start} aria-label={label} title={label}>
-        {current ? <AddIcon /> : <FolderIcon />}
+        {current ? <AddIcon /> : <Concept kind="space" display="icon" />}
         {!current && label}
       </button>
       {open && (

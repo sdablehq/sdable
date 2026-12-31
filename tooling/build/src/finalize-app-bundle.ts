@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -48,6 +48,10 @@ export function patchInstallerImage(image: string, bundlePath: string, productNa
   mkdirSync(mount);
   try {
     run("/usr/bin/hdiutil", ["convert", image, "-format", "UDRW", "-o", writable]);
+    // Tauri sizes the initial image before the signed Git runtime is installed.
+    // UDRW is uncompressed. Leave room for the tools and filesystem metadata.
+    const sizeMiB = Math.ceil(statSync(writable).size / (1024 * 1024)) + 128;
+    run("/usr/bin/hdiutil", ["resize", "-size", sizeMiB + "m", writable]);
     run("/usr/bin/hdiutil", ["attach", writable, "-nobrowse", "-noverify", "-mountpoint", mount]);
     try {
       const installed = join(mount, `${productName}.app`);
@@ -56,6 +60,7 @@ export function patchInstallerImage(image: string, bundlePath: string, productNa
       run("/usr/bin/codesign", ["--verify", "--strict", installed]);
       const runtime = join(installed, "Contents", "Resources", "git");
       if (!lstatSync(join(runtime, "bin", "git")).isFile() ||
+          !lstatSync(join(runtime, "libexec", "git-core", "git-lfs")).isFile() ||
           !lstatSync(join(runtime, "libexec", "git-core", "git-add")).isSymbolicLink()) {
         throw new Error("Installer image is missing the managed Git runtime layout");
       }

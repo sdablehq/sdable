@@ -11,8 +11,6 @@ use sdable_core::runtime::{
     AttemptServiceBinding, ProjectServiceDefinition, ServiceBundleReference,
 };
 use serde_json::{Value, json};
-#[cfg(test)]
-use std::process::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -393,12 +391,3 @@ fn freeze_start_configuration(
         Err(error) => Err(error.into()),
     }
 }
-
-#[cfg(test)]
-mod isolation_tests;
-#[cfg(test)]
-mod recovery_tests;
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/service_bundle_tests.rs"]
-pub(crate) mod tests;

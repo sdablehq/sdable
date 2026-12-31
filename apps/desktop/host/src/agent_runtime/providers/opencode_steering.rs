@@ -24,29 +24,30 @@ pub(in crate::agent_runtime) fn deliver(
     session_id: &str,
     prompt: Value,
     _meta: Value,
+    admission: &crate::agent_runtime::supervisor::Admission,
 ) -> Result<SteeringDelivery, ErrorInput> {
     let watch = server.begin_steering_consumption_watch(session_id)?;
-    let response = server.request(
-        acp_transport::native_steering::STEERING_METHOD,
+    let response = server.request_steering(
         json!({ "sessionId": session_id, "prompt": prompt }),
+        admission,
     );
     let response = match response {
         Ok(response) => response,
         Err(error) => {
-            server.release_steering_consumption_watch(session_id);
+            server.release_steering_consumption_watch(session_id, watch.generation);
             return Err(error);
         }
     };
     let receipt = match decode(&response) {
         Ok(receipt) => receipt,
         Err(error) => {
-            server.release_steering_consumption_watch(session_id);
+            server.release_steering_consumption_watch(session_id, watch.generation);
             return Err(error);
         }
     };
     match receipt {
         Receipt::NoRunningTurn => {
-            server.release_steering_consumption_watch(session_id);
+            server.release_steering_consumption_watch(session_id, watch.generation);
             Ok(SteeringDelivery::without_native(
                 SteeringResult::NoRunningTurn,
             ))
@@ -56,11 +57,12 @@ pub(in crate::agent_runtime) fn deliver(
                 OpenCodeSteeringBoundary {
                     server: Arc::clone(server),
                     session_id: session_id.to_owned(),
+                    generation: watch.generation,
                     released: false,
                 },
             ))),
             Err(error) => {
-                server.release_steering_consumption_watch(session_id);
+                server.release_steering_consumption_watch(session_id, watch.generation);
                 Err(error)
             }
         },
@@ -160,6 +162,7 @@ fn hold_first_message_of_consumption(release: &Arc<(Mutex<bool>, Condvar)>) {
 struct OpenCodeSteeringBoundary {
     server: Arc<AcpServer>,
     session_id: String,
+    generation: u64,
     released: bool,
 }
 
@@ -167,7 +170,7 @@ impl SteeringBoundary for OpenCodeSteeringBoundary {
     fn release(mut self: Box<Self>, _accepted: bool) -> Result<(), ErrorInput> {
         self.released = true;
         self.server
-            .release_steering_consumption_watch(&self.session_id);
+            .release_steering_consumption_watch(&self.session_id, self.generation);
         Ok(())
     }
 }
@@ -176,7 +179,7 @@ impl Drop for OpenCodeSteeringBoundary {
     fn drop(&mut self) {
         if !self.released {
             self.server
-                .release_steering_consumption_watch(&self.session_id);
+                .release_steering_consumption_watch(&self.session_id, self.generation);
         }
     }
 }
@@ -199,6 +202,3 @@ pub(in crate::agent_runtime) fn intercept(
     }
     Ok(false)
 }
-
-#[cfg(test)]
-mod tests;

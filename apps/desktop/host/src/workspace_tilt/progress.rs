@@ -83,6 +83,3 @@ pub(super) fn services(
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

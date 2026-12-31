@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { useSessionNavigationPage } from "./useSessionNavigationPage";
 import { useSessionActivity } from "./useSessionActivity";
 import { useProjectScope } from "../../state/project/useProjectStore";
@@ -349,7 +350,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
     return <section className={`chat-change-group${selectedChangeId === change.id ? " chat-change-group--selected" : ""}${props.linkedChangeId === change.id ? " change-identity--linked" : ""}`} draggable key={change.id} data-change-identity={identityColor} style={changeIdentityStyle(identityColor)} onMouseEnter={() => props.onLinkChange?.(change.id)} onMouseLeave={() => props.onLinkChange?.(null)} onFocusCapture={() => props.onLinkChange?.(change.id)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) props.onLinkChange?.(null); }} onDragStart={(event) => props.startChangeDrag(event, change.id)} onDragOver={(event) => event.preventDefault()} onDragEnter={() => props.enterChangeDrag(change.id)} onDrop={props.dropChange} onDragEnd={props.endDrag}>
       <div className="chat-change-group__header">
         <button type="button" className="chat-change-group__title" aria-expanded={!collapsed} onClick={() => props.toggleCollapsed(change.id, collapsed)} title={change.title}>
-          <span className="chat-change-group__title-text">{change.title}</span>
+          <span className="chat-change-group__title-text"><Concept kind="change" display="icon" />{change.title}</span>
           <span className="chat-change-group__grip" aria-hidden="true">⠿</span>
         </button>
       </div>

@@ -439,6 +439,26 @@
       "en-US": "Refresh the Agent catalog failed."
     }
   },
+  "set_agent_launch_settings": {
+    "code": 30535,
+    "domain": "session",
+    "scenario": "set_agent_launch_settings",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法保存 Agent 启动设置。",
+      "en-US": "Could not save Agent launch settings."
+    }
+  },
+  "remove_agent_connector": {
+    "code": 30536,
+    "domain": "session",
+    "scenario": "remove_agent_connector",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法移除 Agent 连接器。",
+      "en-US": "Could not remove the Agent connector."
+    }
+  },
   "set_custom_agents": {
     "code": 30512,
     "domain": "session",
@@ -467,6 +487,16 @@
     "message": {
       "zh-CN": "打开本地文件失败。",
       "en-US": "Opening the local file failed."
+    }
+  },
+  "read_chat_image": {
+    "code": 90524,
+    "domain": "system",
+    "scenario": "read_chat_image",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取聊天图片。",
+      "en-US": "Could not read the chat image."
     }
   },
   "reveal_node_runtime_directory": {
@@ -1007,6 +1037,16 @@
     "message": {
       "zh-CN": "批准及运行变更失败。",
       "en-US": "Approve and run change failed."
+    }
+  },
+  "project_resources": {
+    "code": 90909,
+    "domain": "system",
+    "scenario": "project_resources",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "文件操作未完成，请检查本地副本或远端访问权限。",
+      "en-US": "File operation incomplete. Check your local copy or remote access."
     }
   },
   "get_change_git_graph": {

@@ -56,6 +56,7 @@ fn project_page(
     limit: usize,
     _include_definition_materials: bool,
 ) -> Result<AgentEventPage, ErrorInput> {
+    let started = std::time::Instant::now();
     let mut page = state
         .sessions
         .history_page(session_id.as_str(), before_cursor, limit)?;
@@ -75,5 +76,11 @@ fn project_page(
             page.governance_read_through_sequence = sessions.latest_anchor_sequence(session_id);
             Ok(())
         })?;
+    crate::runtime_log::operation_trace::history(
+        page.messages.len(),
+        before_cursor.is_some(),
+        page.has_more,
+        started.elapsed(),
+    );
     Ok(page)
 }

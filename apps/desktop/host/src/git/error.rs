@@ -6,10 +6,7 @@ pub enum GitMaterialError {
     TimedOut(&'static str),
     IndexLocked(String),
     BasisChanged(String),
-    UnsupportedExtension {
-        operation: String,
-        extension: String,
-    },
+    FileUnavailable(String),
     SourceMissing(PathBuf),
     InvalidAttemptId(String),
     DirtySource(GitObservation),
@@ -79,7 +76,7 @@ impl GitMaterialError {
             Self::BasisChanged(_) if !matches!(self, Self::Caused { .. }) => return self,
             Self::BasisChanged(_) => "gitBasisChanged",
             Self::TimedOut(_) => "gitOperationTimedOut",
-            Self::UnsupportedExtension { .. } => "gitExtensionUnsupported",
+            Self::FileUnavailable(_) if !matches!(self, Self::Caused { .. }) => return self,
             Self::WorkspaceOperationInProgress(_) | Self::ConflictSource(_) => {
                 "gitOperationPending"
             }
@@ -138,13 +135,7 @@ impl std::fmt::Display for GitMaterialError {
             Self::BasisChanged(message) => {
                 write!(f, "Git observation is no longer applicable: {message}")
             }
-            Self::UnsupportedExtension {
-                operation,
-                extension,
-            } => write!(
-                f,
-                "Git {operation} cannot safely execute configured extension: {extension}"
-            ),
+            Self::FileUnavailable(detail) => f.write_str(detail),
             Self::SourceMissing(path) => {
                 write!(f, "Git source folder is unavailable: {}", path.display())
             }

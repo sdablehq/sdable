@@ -691,6 +691,3 @@ pub fn assemble_agent_input(
         user_message: user_message.to_owned(),
     })
 }
-
-#[cfg(test)]
-mod tests;

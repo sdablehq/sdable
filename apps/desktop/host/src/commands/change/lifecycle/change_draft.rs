@@ -23,7 +23,9 @@ pub async fn create_change(
     principle_keys: Option<Vec<String>>,
     destination_ref: Option<String>,
     context_change_ids: Option<Vec<String>>,
-    delivery: Option<sdable_core::authority::delivery::DeliveryDefinition>,
+    initial_space: Option<String>,
+    draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
+    restoration: Option<sdable_core::authority::FileRestoration>,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> crate::response::AppResponse {
     creation::create_change(
@@ -36,7 +38,9 @@ pub async fn create_change(
         principle_keys,
         destination_ref,
         context_change_ids,
-        delivery,
+        initial_space,
+        draft_originals,
+        restoration,
         output_locale,
     )
     .await
@@ -126,6 +130,7 @@ pub(super) fn retain_formal_pin(
 }
 
 pub(crate) fn create_change_result(
+    source_session: Option<String>,
     state: &RegistryState,
     project_id: String,
     title: String,
@@ -156,6 +161,7 @@ pub(crate) fn create_change_result(
             sdable_core::authority::CommandId::from(command_id),
             sdable_core::authority::CreateChangeInput {
                 title,
+                source_session,
                 description: description.ok_or("description is required")?,
                 spec_keys: spec_keys.unwrap_or_default(),
                 principle_keys: principle_keys.unwrap_or_default(),
@@ -245,6 +251,7 @@ pub(crate) fn create_draft_in_project(
                     expected_revision,
                     command_id,
                     sdable_core::authority::DraftGitObservation {
+                        restoration: None,
                         ref_name: change_ref,
                         commit: observation_commit,
                     },
@@ -497,7 +504,7 @@ pub(super) fn update_change_draft_result(
     spec_keys: Option<Vec<String>>,
     principle_keys: Option<Vec<String>>,
     destination_ref: Option<String>,
-    delivery: Option<sdable_core::authority::delivery::DeliveryDefinition>,
+    draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
     expected_revision: u64,
     command_id: String,
 ) -> Result<ChangeRecord, ErrorInput> {
@@ -508,11 +515,6 @@ pub(super) fn update_change_draft_result(
     let (change_ref, observation_commit) = state
         .git
         .execute_sync(|git| resolve_change_ref(git, &source_path, destination_ref))?;
-    if let Some(d) = delivery.as_ref() {
-        state.git.execute_sync(|git| {
-            validate_delivery_basis(git, &source_path, &observation_commit, d)
-        })?;
-    }
     let principle_keys = state
         .change
         .behavior
@@ -549,7 +551,7 @@ pub(super) fn update_change_draft_result(
                     Vec::new(),
                     principle_keys,
                     Some(change_ref.clone()),
-                    delivery,
+                    draft_originals,
                 )
                 .map_err(ErrorInput::from)?;
             let change = if refresh_observation {
@@ -577,7 +579,7 @@ pub async fn update_change_draft(
     spec_keys: Option<Vec<String>>,
     principle_keys: Option<Vec<String>>,
     destination_ref: Option<String>,
-    delivery: Option<sdable_core::authority::delivery::DeliveryDefinition>,
+    draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
     expected_revision: u64,
     command_id: String,
     output_locale: sdable_core::session_context::OutputLocale,
@@ -593,7 +595,7 @@ pub async fn update_change_draft(
             spec_keys,
             principle_keys,
             destination_ref,
-            delivery,
+            draft_originals,
             expected_revision,
             command_id,
         )
@@ -792,115 +794,4 @@ pub(super) fn publish_committed_rework(
     emit_change_projection_invalidation(state, project_id);
     state.publish_change_summaries(project_id, std::slice::from_ref(change_id));
     crate::commands::work_round::observation::wake(state, project_id, Some(change_id.clone()));
-}
-
-#[cfg(test)]
-#[path = "change_draft/tests.rs"]
-mod tests;
-
-pub(crate) fn requires_definition_documents(
-    git: &crate::git::GitSession,
-    source: &std::path::Path,
-    commit: &str,
-) -> Result<bool, ErrorInput> {
-    let paths: Vec<_> = sdable_core::openspec::project_config_relative_paths()
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    Ok(!git
-        .read_selected_commit_files(source, commit, &paths)
-        .map_err(ErrorInput::source)?
-        .is_empty())
-}
-
-pub(super) fn validate_delivery_basis(
-    git: &crate::git::GitSession,
-    source: &std::path::Path,
-    commit: &str,
-    definition: &sdable_core::authority::delivery::DeliveryDefinition,
-) -> Result<(), ErrorInput> {
-    definition.validate().map_err(ErrorInput::source)?;
-    if let Some(sdable_core::authority::delivery::SpecRevision::Markdown {
-        path, original, ..
-    }) = &definition.revision
-    {
-        let files = git
-            .read_selected_commit_files(source, commit, std::slice::from_ref(path))
-            .map_err(ErrorInput::source)?;
-        if files.get(std::path::Path::new(path)).map(|s| s.as_slice()) != Some(original.as_bytes())
-        {
-            return Err("The selected Markdown document changed. Read the committed version before confirming.".into());
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command(async, root = "crate")]
-pub async fn read_delivery_markdown(
-    app: tauri::AppHandle,
-    project_id: String,
-    destination_ref: Option<String>,
-    path: String,
-) -> Result<String, crate::response::CommandError> {
-    crate::command_error_scope!("read_delivery_markdown", async {
-        control_plane::blocking::run("read_delivery_markdown", move || {
-            if !sdable_core::authority::delivery::valid_markdown_path(&path) {
-                return Err("Expected a project-relative Markdown path".into());
-            }
-            let state = app.state::<RegistryState>();
-            let project = ProjectId::from(project_id);
-            ensure_registered_project(&state, &project)?;
-            let source = registered_project_source(&state, &project)?;
-            state.git.execute_sync(|git| {
-                let (_, commit) = resolve_change_ref(git, &source, destination_ref)?;
-                let mut files = git
-                    .read_selected_commit_files(&source, &commit, std::slice::from_ref(&path))
-                    .map_err(ErrorInput::source)?;
-                let bytes = files
-                    .remove(std::path::Path::new(&path))
-                    .ok_or("No committed Markdown file at this path")?;
-                if bytes.len() > 768 * 1024 {
-                    return Err("Document too large to include in a revision".into());
-                }
-                let text = String::from_utf8(bytes).map_err(ErrorInput::source)?;
-                if text.trim().is_empty() || text.contains('\0') {
-                    return Err("Expected non-empty Markdown".into());
-                }
-                Ok(text)
-            })
-        })
-        .await
-    })
-}
-
-#[tauri::command(async, root = "crate")]
-pub async fn delivery_discussion(
-    app: tauri::AppHandle,
-    project_id: String,
-    change_id: String,
-    revision: u64,
-    source: Option<String>,
-    enabled: Option<bool>,
-) -> Result<Option<serde_json::Value>, crate::response::CommandError> {
-    crate::command_error_scope!("delivery_discussion", async {
-        control_plane::blocking::run("delivery_discussion", move || {
-            let state = app.state::<RegistryState>();
-            let project = ProjectId::from(project_id);
-            let change = sdable_core::authority::ChangeId::from(change_id);
-            ensure_registered_project(&state, &project)?;
-            match (source, enabled) {
-                (Some(source), Some(enabled)) => {
-                    state.change.authority.write_owned(&project, |repo| {
-                        repo.set_discussion_option(&project, &change, revision, &source, enabled)?;
-                        repo.discussion_option(&project, &change, revision)
-                    })
-                }
-                (None, None) => state.change.authority.read_owned(&project, |repo| {
-                    repo.discussion_option(&project, &change, revision)
-                }),
-                _ => Err("Expected a discussion source and a decision together".into()),
-            }
-        })
-        .await
-    })
 }

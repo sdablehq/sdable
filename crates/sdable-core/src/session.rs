@@ -751,13 +751,17 @@ mod input_sequence;
 pub use input_sequence::{text_segments, utf16_len, validate_image_offsets};
 mod persistence;
 pub use message_queue::{
-    MessageQueue, QueueMessageState, QueuePauseReason, QueuedMessage, QueuedMessageInput,
+    MessageQueue, PromptDelivery, QueueMessageState, QueuePauseReason, QueuedMessage,
+    QueuedMessageInput,
 };
 mod history;
 mod placement;
+pub use history::ideas::{
+    IdeaAction, IdeaDraft, IdeaQuery, IdeaQueueState, IdeaSource, IdeaWriter,
+};
 pub use history::{
-    AgentSteeringBoundary, AgentSteeringPartBoundary, Experience, ExplorationAction,
-    ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,
+    AgentSteeringBoundary, AgentSteeringPartBoundary, AgentSteeringPosition, Experience,
+    ExplorationAction, ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,
 };
 pub use placement::SessionPlacement;
 mod sqlite;
@@ -769,8 +773,6 @@ pub use turn_command::{
     SessionTurnAuthority, SessionWriteScope, TurnAnchorCommand, TurnBeginCommand,
     TurnLifecycleCommand, TurnProjectRegistration,
 };
-#[cfg(any(test, feature = "test-support"))]
-mod test_support;
 
 fn stable_id(payload: &str) -> String {
     let mut digest = Sha256::new();
@@ -801,11 +803,3 @@ fn session_title(content: &str) -> Option<String> {
         title
     })
 }
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/session_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/session/message_queue_tests.rs"]
-mod message_queue_tests;

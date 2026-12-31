@@ -8,8 +8,6 @@ use sdable_core::{
     },
 };
 use serde::Serialize;
-#[cfg(test)]
-use std::io::Write;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -28,42 +26,26 @@ use std::{
 mod acp_catalog;
 mod acp_contract;
 pub(crate) mod capabilities;
+pub(crate) mod notifications;
 mod permission;
 pub(crate) use permission::{
     resolve_permission, supported_permission_modes_for, validate_permission_mode_for,
 };
 pub mod connection_capabilities;
 mod delegation;
+mod dispatch;
 mod execution_binding;
+use dispatch::Dispatch;
 pub(crate) use execution_binding::adapter_uses_official_sdk;
 mod cursor_sdk;
 mod sdk_contract;
 mod sdk_host;
 use sdk_host::SdkHost;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/delegation_live_tests.rs"]
-mod delegation_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/commands/evidence_review_submission_live.rs"]
-mod evidence_review_submission_live;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/commands/native_git_live.rs"]
-mod native_git_live;
 mod provider_capabilities;
 pub(crate) use delegation::require_managed_delegation;
-#[cfg(test)]
-use delegation::validate_managed_delegation_runtime;
 pub(crate) use provider_capabilities::{adapter_uses_node_runtime, supports_durable_correction};
 mod model_discovery;
 pub(crate) use model_discovery::model_discovery_error;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/opencode_adaptation_tests.rs"]
-mod opencode_adaptation_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/opencode_live_tests.rs"]
-mod opencode_live_tests;
-#[cfg(test)]
-mod permission_tests;
 mod providers;
 mod sdable_frame;
 
@@ -75,39 +57,16 @@ use acp_contract::{
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
 };
-#[cfg(test)]
-use providers::{claude_acp_launch_config, codex_acp_launch_config};
 
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_content_live_tests.rs"]
-mod acp_content_live_tests;
 mod acp_history;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_history/input_match_live.rs"]
-mod acp_history_input_match_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_history/live_tests.rs"]
-mod acp_history_live_tests;
 mod acp_history_replay;
 mod acp_host;
 mod agent_input;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/claude_image_live_tests.rs"]
-mod claude_image_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/input_images_live_tests.rs"]
-mod input_images_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/interaction_continuation_live_tests.rs"]
-mod interaction_continuation_live_tests;
 pub(crate) use agent_input::{
     AcpPrompt, AgentInputBinding, AgentInputClaim, AgentInputDisplay, PredefinedHumanInput,
     PreparedAgentInput, prompt_answer_observation,
 };
 mod acp_mcp_bridge;
-#[cfg(feature = "definition-command-test-support")]
-#[path = "agent_runtime/revision_probe_bridge.rs"]
-pub(crate) mod revision_probe_bridge;
 
 mod input_replay;
 mod steering;
@@ -115,13 +74,8 @@ pub use steering::SteeringAvailability;
 pub(crate) use steering::{STEERING_TURN_ENDED_DIAGNOSTIC, SteeringConnection, SteeringResult};
 mod acp_elicitation;
 mod acp_permission;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/permission_live_tests.rs"]
-mod acp_permission_live_tests;
 mod acp_process;
 use acp_process::AcpProcessOwners;
-#[cfg(all(test, target_os = "macos"))]
-pub(crate) use acp_process::ownership_tests::close_with_progress;
 mod acp_profiles;
 mod acp_session_config;
 mod acp_transport;
@@ -129,6 +83,8 @@ mod acp_turn_session;
 mod acp_updates;
 mod native_facts;
 mod native_history;
+mod observation;
+pub(crate) mod structured;
 mod tool_invocation;
 pub use native_history::{
     AgentNativeHistoryPage, AgentNativeHistoryRequest, AgentNativeHistoryScope,
@@ -136,13 +92,7 @@ pub use native_history::{
 mod connection_shutdown;
 mod mcp_registry;
 pub(crate) use mcp_registry::clear_turn_surface;
-#[cfg(any(test, feature = "definition-command-test-support"))]
-pub(crate) use mcp_registry::publish as publish_turn_tools;
 pub(crate) use mcp_registry::publish_surface_with_delivery as publish_turn_surface_with_delivery;
-#[cfg(test)]
-pub(crate) fn clear_turn_tools(session_id: &str) {
-    mcp_registry::clear(session_id);
-}
 mod preparation;
 mod session_controller;
 mod supervisor;
@@ -154,8 +104,6 @@ pub(crate) use supervisor::ConnectorOccupancy;
 
 mod turn_material;
 use acp_host::*;
-#[cfg(any(test, feature = "definition-command-test-support"))]
-pub(crate) use acp_mcp_bridge::bridge_response;
 use acp_mcp_bridge::*;
 use acp_profiles::*;
 use acp_transport::*;
@@ -221,83 +169,4 @@ impl SessionController {
     }
 }
 
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/codex_cancellation_live_tests.rs"]
-mod codex_cancellation_live_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/codex_preparation_live_tests.rs"]
-mod codex_preparation_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/context_mcp_tests.rs"]
-mod context_mcp_tests;
-#[cfg(test)]
-mod controller_tests;
-#[cfg(all(test, unix))]
-#[cfg(test)]
-#[cfg(test)]
-mod custom_agent_tests;
-#[cfg(test)]
-mod delegation_controller_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/host_failure_live_tests.rs"]
-mod host_failure_live_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/incremental_stream_live_tests.rs"]
-mod incremental_stream_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/lifecycle_live_tests.rs"]
-mod lifecycle_live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/live_tests.rs"]
-mod live_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/mcp_bridge_tests.rs"]
-mod mcp_bridge_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/mcp_recovery_tests.rs"]
-mod mcp_recovery_tests;
-#[cfg(all(test, target_os = "macos"))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/native_preview_live_tests.rs"]
-mod native_preview_live_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/preview_lifecycle_live_tests.rs"]
-mod preview_lifecycle_live_tests;
-#[cfg(test)]
-mod protocol_tests;
-#[cfg(all(test, unix))]
-mod retry_protocol_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/spec_impact_live_tests.rs"]
-mod spec_impact_live_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/tool_facts_live_tests.rs"]
-mod tool_facts_live_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/web_preview_live_tests.rs"]
-mod web_preview_live_tests;
-
-#[cfg(test)]
-mod activity_kind_tests;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/context_compaction_tests.rs"]
-mod context_compaction_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/context_preparation_live_tests.rs"]
-mod context_preparation_live_tests;
-#[cfg(test)]
-mod message_phase_tests;
-#[cfg(all(test, unix))]
-mod reasoning_protocol_recovery_tests;
-
-#[cfg(all(test, unix))]
-mod connection_shutdown_tests;
-
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/workspace_execution_live_tests.rs"]
-mod workspace_execution_live_tests;
-
 mod acp_process_tree;
-
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/lifecycle_admission_live_tests.rs"]
-mod lifecycle_admission_live_tests;

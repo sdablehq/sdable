@@ -767,6 +767,3 @@ impl StartupPreparation {
         Ok(completed)
     }
 }
-
-#[cfg(test)]
-mod tests;

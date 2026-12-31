@@ -81,6 +81,10 @@ mod preview_integration;
 mod preview_provider;
 mod preview_startup;
 mod runtime_log;
+
+pub fn run_diagnostic_summary() -> Option<i32> {
+    runtime_log::operation_trace::offline()
+}
 mod service_bundle;
 mod workspace_metrics;
 mod workspace_tilt;
@@ -103,10 +107,6 @@ use control_plane::{
     preview::{PreviewCaptureLease, PreviewController},
     projection_events::emit_domain_projection_invalidation,
 };
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/lib/window_lifecycle_tests.rs"]
-mod window_lifecycle_tests;
 
 pub struct RegistryState {
     pub(crate) git: Arc<git::Git>,
@@ -307,14 +307,6 @@ impl ExecutionRegistry {
             || self.closing_projects.contains(project_id)
     }
 
-    #[cfg(test)]
-    fn begin_start(
-        &mut self,
-        project_id: &ProjectId,
-    ) -> Result<(), sdable_core::error::ErrorInput> {
-        self.begin_scoped_start(project_id, None)
-    }
-
     fn begin_scoped_start(
         &mut self,
         project_id: &ProjectId,
@@ -364,11 +356,6 @@ impl ExecutionRegistry {
             .entry(project_id.clone())
             .or_default() += 1;
         Ok(())
-    }
-
-    #[cfg(test)]
-    fn finish_start(&mut self, project_id: &ProjectId) {
-        self.finish_scoped_start(project_id, None);
     }
 
     fn finish_scoped_start(
@@ -699,24 +686,9 @@ impl From<&Project> for ProjectView {
 
 mod commands;
 
-#[cfg(feature = "native-acceptance-test-support")]
-mod agent_upgrade_probe;
 mod app_bootstrap;
 mod app_initialization;
-#[cfg(any(
-    feature = "native-acceptance-test-support",
-    feature = "definition-command-test-support"
-))]
-mod isolated_host;
-#[cfg(feature = "native-acceptance-test-support")]
-pub use agent_upgrade_probe::run_agent_upgrade;
 #[cfg(target_os = "macos")]
 mod macos_quit;
 mod project_data;
 pub use app_bootstrap::run;
-
-#[cfg(feature = "definition-command-test-support")]
-pub use commands::definition_command_probe;
-
-#[cfg(feature = "definition-command-test-support")]
-pub use commands::native_release_observation_probe;

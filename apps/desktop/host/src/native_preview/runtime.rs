@@ -1,8 +1,6 @@
 use crate::resource_owner::ResourceScope;
 use sdable_core::error::ErrorInput;
 use serde_json::Value;
-#[cfg(test)]
-use serde_json::json;
 use std::{
     io::Read,
     process::{Child, Command},
@@ -53,20 +51,11 @@ pub(crate) fn with_runtime<T>(
 }
 
 impl Runtime {
-    #[cfg(test)]
-    pub(crate) fn supervisor_pid(&self) -> u32 {
-        self.child.as_ref().expect("owned native runtime").id()
-    }
-
     pub(super) fn pid(&self) -> u32 {
         self.child.as_ref().expect("owned native runtime").id()
     }
     pub(crate) fn socket(&self) -> std::path::PathBuf {
         self.directory.path().join("driver.sock")
-    }
-    #[cfg(feature = "native-acceptance-test-support")]
-    pub(crate) fn start(driver: &Path) -> Result<Self, ErrorInput> {
-        Self::launch(driver, None, None)
     }
     pub(crate) fn start_bounded(
         driver: &Path,
@@ -210,10 +199,3 @@ impl Runtime {
         )
     }
 }
-
-#[cfg(all(test, unix))]
-#[path = "../../../../../quality/cases/rust/desktop/native_preview/runtime/tests.rs"]
-mod tests;
-
-#[cfg(all(test, unix))]
-mod policy_tests;

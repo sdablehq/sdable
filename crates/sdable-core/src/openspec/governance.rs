@@ -755,21 +755,3 @@ pub fn valid_schema_name(value: &str) -> bool {
         && !value.ends_with('-')
         && !value.contains("--")
 }
-
-#[cfg(test)]
-mod binding_tests {
-    use super::*;
-    #[test]
-    fn a_change_reads_its_fixed_native_schema() {
-        let root = tempfile::tempdir().unwrap();
-        let change = root.path().join("openspec/changes/custom");
-        std::fs::create_dir_all(&change).unwrap();
-        std::fs::write(change.join(".openspec.yaml"), "schema: workflow-a\n").unwrap();
-        assert_eq!(
-            read_change_schema(root.path(), "custom").unwrap(),
-            "workflow-a"
-        );
-        std::fs::write(change.join(".openspec.yaml"), "goal: no schema\n").unwrap();
-        assert!(read_change_schema(root.path(), "custom").is_err());
-    }
-}

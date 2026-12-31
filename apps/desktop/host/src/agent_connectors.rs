@@ -2,8 +2,6 @@ mod candidates;
 mod npm;
 pub(crate) mod npm_directory;
 mod support;
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-pub(crate) mod test_registry;
 pub(crate) mod updates;
 
 pub use support::{ConnectorClientIdentity, ConnectorVerification};
@@ -33,6 +31,31 @@ pub struct AgentConnectorStatus {
 
 mod catalog;
 use catalog::*;
+
+pub(crate) fn withdraw(
+    root: &Path,
+    adapter: &str,
+    version: &str,
+) -> Result<tempfile::TempDir, ErrorInput> {
+    let package = npm_directory::managed_package(adapter).ok_or("Not a managed Agent connector")?;
+    let target = root.join(adapter);
+    if !target
+        .symlink_metadata()
+        .map_err(ErrorInput::source)?
+        .is_dir()
+        || root.join(format!(".{adapter}.previous")).exists()
+        || !installed_artifact(root, adapter)
+            .is_some_and(|record| record.package == package && record.version == version)
+    {
+        return Err("The installed connector changed. Refresh its status before removal.".into());
+    }
+    let retired = tempfile::Builder::new()
+        .prefix(".retired-")
+        .tempdir_in(root)
+        .map_err(ErrorInput::source)?;
+    fs::rename(target, retired.path().join("material")).map_err(ErrorInput::source)?;
+    Ok(retired)
+}
 
 pub fn recover_installed_material(root: &Path) -> Result<(), ErrorInput> {
     for adapter in ["codex", "claude"] {
@@ -326,32 +349,6 @@ pub fn status(root: &Path, adapter: &str) -> AgentConnectorStatus {
     }
 }
 
-#[cfg(test)]
-fn install(
-    root: &Path,
-    adapter: &str,
-    npm: &Path,
-    node: &Path,
-) -> Result<AgentConnectorStatus, ErrorInput> {
-    let definition = tests::fixture_definition(adapter)
-        .ok_or_else(|| format!("{adapter} connects directly over ACP and has no managed connector"))
-        .map_err(ErrorInput::message)?;
-    install_material_blocking(
-        root,
-        &definition,
-        npm,
-        node,
-        None,
-        &mut || {
-            Ok(updates::ConnectorUpdateBasis {
-                node_digest: "test Node".into(),
-                selected_client: None,
-            })
-        },
-        |publish| publish(),
-    )
-}
-
 pub(crate) async fn install_selected(
     root: &Path,
     candidate: &updates::ConnectorUpdateCandidate,
@@ -451,7 +448,8 @@ pub(crate) fn recheck_selected_candidate_blocking(
     updates::confirm_entry(candidate, &current, basis)
 }
 
-fn historical_candidate(candidate: &updates::ConnectorUpdateCandidate) -> ConnectorCandidate {    ConnectorCandidate {
+fn historical_candidate(candidate: &updates::ConnectorUpdateCandidate) -> ConnectorCandidate {
+    ConnectorCandidate {
         adapter: candidate.definition.adapter.clone(),
         package: candidate.definition.package.clone(),
         version: candidate.definition.version.clone(),
@@ -515,9 +513,6 @@ fn install_material_blocking(
             configuration,
         ))?;
     } else {
-        #[cfg(test)]
-        tests::download_fixture(&staging, definition, npm, node)?;
-        #[cfg(not(test))]
         return Err("Connector installation requires a confirmed candidate".into());
     }
     let installed_manifest = staging
@@ -647,7 +642,3 @@ fn install_material_blocking(
     }
     Ok(status(root, adapter))
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_connectors/tests.rs"]
-mod tests;

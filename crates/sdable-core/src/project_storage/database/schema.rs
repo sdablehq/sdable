@@ -1,9 +1,6 @@
 use super::*;
 use std::sync::OnceLock;
 
-#[cfg(test)]
-mod tests;
-
 type Object = (String, String, String, String);
 
 fn objects(db: &Connection) -> Result<Vec<Object>> {
@@ -14,6 +11,10 @@ fn objects(db: &Connection) -> Result<Vec<Object>> {
             let table: String = row.get(2)?;
             let exact_work = crate::work_storage::project_owner::is_work_table(&table);
             let normalized = if exact_work
+                || matches!(
+                    table.as_str(),
+                    "change_definitions" | "change_requirements" | "project_upgrade_archive"
+                )
                 || table == "turns"
                 || table.starts_with("change_history_node")
                 || table.starts_with("definition_plan")
@@ -22,6 +23,7 @@ fn objects(db: &Connection) -> Result<Vec<Object>> {
                 || table == "definition_preparation_reservations"
                 || table == "session_part_categories"
                 || table.starts_with("session_history")
+                || table.starts_with("idea_")
                 || table.starts_with("exploration_")
                 || table == "work_round_blockers"
                 || name == "work_rounds_reviewer_session"
@@ -75,23 +77,63 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v23(db)?;
+    db.execute_batch(super::upgrade::IDEA_REFERENCE_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v23(db: &Connection) -> Result<()> {
+    initialize_v22(db)?;
+    db.execute_batch(super::upgrade::THREAD_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v22(db: &Connection) -> Result<()> {
+    initialize_v21(db)?;
+    db.execute_batch(super::upgrade::IDEAS_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v21(db: &Connection) -> Result<()> {
+    initialize_v20(db)?;
+    db.execute_batch(super::upgrade::DEFINITION_ONLY_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v20(db: &Connection) -> Result<()> {
+    initialize_v19(db)?;
+    db.execute_batch(super::upgrade::WORK_OWNERSHIP_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v19(db: &Connection) -> Result<()> {
+    initialize_v18(db)?;
+    db.execute_batch(super::upgrade::DRAFT_ORIGINALS_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v18(db: &Connection) -> Result<()> {
     initialize_v17(db)?;
-    db.execute_batch(super::upgrade::WORK_LINKS_LAYOUT).map_err(failure)
+    db.execute_batch(super::upgrade::WORK_LINKS_LAYOUT)
+        .map_err(failure)
 }
 
 fn initialize_v17(db: &Connection) -> Result<()> {
     initialize_v16(db)?;
-    db.execute_batch(super::upgrade::BLOB_SIZE_LAYOUT).map_err(failure)
+    db.execute_batch(super::upgrade::BLOB_SIZE_LAYOUT)
+        .map_err(failure)
 }
 
 fn initialize_v16(db: &Connection) -> Result<()> {
     initialize_v15(db)?;
-    db.execute_batch(super::upgrade::WORKSPACE_LAYOUT).map_err(failure)
+    db.execute_batch(super::upgrade::WORKSPACE_LAYOUT)
+        .map_err(failure)
 }
 
 fn initialize_v15(db: &Connection) -> Result<()> {
     initialize_v14(db)?;
-    db.execute_batch(super::upgrade::DELIVERY_LAYOUT).map_err(failure)
+    db.execute_batch(super::upgrade::DELIVERY_LAYOUT)
+        .map_err(failure)
 }
 
 fn initialize_v14(db: &Connection) -> Result<()> {
@@ -271,7 +313,7 @@ pub(super) fn verify_v15(db: &Connection) -> Result<()> {
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)?;
-    verify_delivery(db)
+    verify_initiative_status(db)
 }
 
 pub(super) fn verify_v16(db: &Connection) -> Result<()> {
@@ -281,7 +323,7 @@ pub(super) fn verify_v16(db: &Connection) -> Result<()> {
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)?;
-    verify_delivery(db)
+    verify_initiative_status(db)
 }
 
 pub(super) fn verify_v17(db: &Connection) -> Result<()> {
@@ -291,18 +333,71 @@ pub(super) fn verify_v17(db: &Connection) -> Result<()> {
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)?;
-    verify_delivery(db)
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v18(db: &Connection) -> Result<()> {
+    static V18: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V18
+        .get_or_init(|| objects(&canonical_database(initialize_v18)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v19(db: &Connection) -> Result<()> {
+    static V19: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V19
+        .get_or_init(|| objects(&canonical_database(initialize_v19)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v20(db: &Connection) -> Result<()> {
+    static V20: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V20
+        .get_or_init(|| objects(&canonical_database(initialize_v20)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v21(db: &Connection) -> Result<()> {
+    static V21: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V21
+        .get_or_init(|| objects(&canonical_database(initialize_v21)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v22(db: &Connection) -> Result<()> {
+    static V22: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V22
+        .get_or_init(|| objects(&canonical_database(initialize_v22)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v23(db: &Connection) -> Result<()> {
+    static V23: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V23
+        .get_or_init(|| objects(&canonical_database(initialize_v23)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
 }
 
 pub(super) fn verify(db: &Connection) -> Result<()> {
     verify_against(db, &expected()?)?;
-    verify_delivery(db)
-}
-
-fn verify_delivery(db: &Connection) -> Result<()> {
-    if !db.query_row("SELECT (SELECT count(*) FROM pragma_table_info('change_definitions') WHERE name IN ('delivery_json','worker_discussion_json') AND type='TEXT')=2 AND EXISTS(SELECT 1 FROM sqlite_schema WHERE name='change_requirements' AND instr(sql,'outcome')>0)", [], |r| r.get::<_, bool>(0)).map_err(failure)? {
-        return Err(ProjectStorageError::Invalid("Delivery definition layout is incomplete".into()));
-    }
     verify_initiative_status(db)
 }
 

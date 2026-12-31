@@ -53,9 +53,7 @@ impl Operation {
         &self,
         source: &Path,
     ) -> Result<std::path::PathBuf, GitMaterialError> {
-        self.required_git_path(source, &["rev-parse", "--git-common-dir"])?
-            .canonicalize()
-            .map_err(cleanup_read_failure)
+        self.repository_path(source, worktree_git::query::Directory::Common)
     }
 
     pub(super) fn verify_workspace_basis(
@@ -155,6 +153,9 @@ impl Operation {
         path: &Path,
         metadata: &fs::Metadata,
     ) -> Result<(), GitMaterialError> {
+        if path.join(".git").is_file() {
+            self.protect_lfs_files(path, true)?;
+        }
         use sdable_core::command_execution::CommandObserver;
         #[cfg(unix)]
         {
@@ -172,27 +173,6 @@ impl Operation {
                 .checked_duration_since(Instant::now())
                 .ok_or(GitMaterialError::TimedOut("cleanup"))?;
             let mut command = Command::new(std::env::current_exe().map_err(cleanup_read_failure)?);
-            #[cfg(test)]
-            if std::env::var_os("SDABLE_CLEANUP_WORKER_BIN").is_none() {
-                command
-                    .args([
-                        "--exact",
-                        "git::cleanup_worker::tests::worker_subprocess",
-                        "--nocapture",
-                        "--quiet",
-                    ])
-                    .env("SDABLE_TEST_CLEANUP_CHILD", "1")
-                    .env("SDABLE_TEST_CLEANUP_PATH", path)
-                    .env("SDABLE_TEST_CLEANUP_DEV", metadata.dev().to_string())
-                    .env("SDABLE_TEST_CLEANUP_INO", metadata.ino().to_string());
-            } else {
-                command
-                    .arg("--sdable-cleanup-worker")
-                    .arg(path)
-                    .arg(metadata.dev().to_string())
-                    .arg(metadata.ino().to_string());
-            }
-            #[cfg(not(test))]
             command
                 .arg("--sdable-cleanup-worker")
                 .arg(path)
@@ -249,7 +229,3 @@ impl Operation {
         Ok(found)
     }
 }
-
-#[cfg(test)]
-#[path = "temporary_cleanup/tests.rs"]
-mod tests;

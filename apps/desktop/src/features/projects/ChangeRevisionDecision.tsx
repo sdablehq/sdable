@@ -7,7 +7,8 @@ import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { locales, type Locale } from "../../i18n/locales";
 import { decideDefinitionRevision, readDefinitionRevision, type RevisionApplication, type RevisionDecision } from "../../lib/definitionRevision";
 import { toAppResponseError } from "../../lib/errors";
-import { DefinitionRevisionContent, definitionRevisionDecisionLabel } from "../definition/DefinitionRevisionContent";
+import { definitionRevisionDecisionLabel } from "../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "./ProjectDefinitionRevision";
 import { DefinitionPlanDialog } from "../chat/DefinitionPlanDialog";
 
 export function ChangeRevisionDecision({ projectId, changeId, revision, pending, locale, turnStartedAtMs, inline = false, planId, versionId }: {
@@ -77,11 +78,11 @@ export function ChangeRevisionDecision({ projectId, changeId, revision, pending,
     {retry}{controls}{feedback}
   </div>;
   const dialog = open && <DefinitionPlanDialog locale={locale} title={itemTitle} onClose={() => setOpen(false)}>
-    <DefinitionRevisionContent proposal={data?.proposal ?? null} locale={locale} />
+    <ProjectDefinitionRevision projectId={projectId} proposal={data?.proposal ?? null} locale={locale} />
   </DefinitionPlanDialog>;
   if (inline) return <section className="runtime-revision-decision">
     {turnStartedAtMs != null && <BlockerTime at={turnStartedAtMs} locale={locale} />}
-    <DefinitionRevisionContent proposal={data?.proposal ?? null} locale={locale} />
+    <ProjectDefinitionRevision projectId={projectId} proposal={data?.proposal ?? null} locale={locale} />
     {retry}{controls}{feedback}
     {dialog}
   </section>;

@@ -1,3 +1,5 @@
+import type { Group as ResourceTarget } from "./resources/model";
+import { ResourceMonitor } from "./resources/ResourceMonitor";
 import { ProgressDialog } from "../../components/ui/ProgressDialog";
 import { ERROR_CODES } from "../../lib/errorCatalog";
 import { useSessionCompletionReminders } from "./useSessionCompletionReminders";
@@ -15,7 +17,7 @@ import { LoadingState } from "../../components/ui/LoadingState";
 
 import { ChangeStateMark } from "./ChangeStateMark";
 import { PreviewComparison } from "./PreviewComparison";
-import { DeliveryDraft } from "./DeliveryDraft";
+import { DraftOriginals } from "./DraftOriginals";
 import { ManagedExecutionPreview } from "./ManagedExecutionPreview";
 import { DraftOpenSpecCheck } from "./DraftOpenSpecCheck";
 import { draftOpenSpecReceipt } from "./startupChecks";
@@ -51,6 +53,7 @@ import { usePermissionAttention } from "../chat/permissionAttention";
 import { ChangeTimes } from "./ChangeTimes";
 import { changeIdentityStyle } from "./changeIdentityColors";
 import { useChangeIdentityColors, useRecordChangeIdentityColors } from "./useChangeIdentityColors";
+import { Concept, conceptLabel } from "../../components/ui/Concept";
 import { WorkLinks } from "../exploration/WorkLinks";
 import { useExploration } from "../exploration/useExploration";
 import { ProjectChatWorkspace } from "./ProjectChatWorkspace";
@@ -96,11 +99,12 @@ import { canExplore, sessionChangeId } from "../../lib/sessionScope";
 import { useStartupDiagnostics } from "./useStartupDiagnostics";
 import type { ProjectOpeningIdentity, ProjectOpeningReadResult } from "./projectOpeningRead";
 import { deskRoot } from "./useDeskLocation";
-import { workSectionLabels } from "./workSections";
+import { sectionConcept } from "./workSections";
 import { ChangeWorkspaceTabs, WorkspaceBack } from "./WorkspaceNavigation";
 
 import { capabilityIsAllowed, changeLifecycleOperationFor } from "./changeLifecycle";
-import { attachOriginal } from "./originalCommitments";
+import { changeCreationDraftHasInput } from "./changeCreationDraft";
+import { attachOriginal } from "./draftMaterials";
 
 type ProjectEntryProps = {
   selectedProject: Project | null;
@@ -154,6 +158,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticsExecutionId, setDiagnosticsExecutionId] = useState<string | null>(null);
   const [pendingIntakePlan, setPendingIntakePlan] = useState<ProjectIntakePlan | null>(null);
+  const [materialEditor, setMaterialEditor] = useState<string>();
   const [editingContextChangeId, setEditingContextChangeId] = useState<string | null>(null);
   const [editingContextIds, setEditingContextIds] = useState<string[]>([]);
   const contextEdit = useRef({ projectId: workspaceProjectId, changeId: editingContextChangeId, ids: editingContextIds });
@@ -191,11 +196,16 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const { openPrincipleEditor, closePrincipleEditor } = projectActions;
   const connectedSessionId = requestedWorkspaceView === "chat" ? viewedSubagent?.id ?? selectedChatSessionId : null;
   const exploration = useExploration(workspaceProjectId, desktop && Boolean(selectedProject?.available), locale === "zh-CN", workspaceView === "exploration",
-    requestedWorkspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), original => {
-      const delivery = attachOriginal(changeCreationDraft.delivery, original, locale === "zh-CN");
-      if (delivery !== changeCreationDraft.delivery) patchChangeCreationDraft({ delivery });
+    requestedWorkspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), (original, initialSpace) => {
+      const draftOriginals = attachOriginal(changeCreationDraft.draftOriginals, original);
+      if (draftOriginals !== changeCreationDraft.draftOriginals) {
+        patchChangeCreationDraft({ draftOriginals, ...(!changeCreationDraftHasInput(changeCreationDraft) && initialSpace ? { initialSpace } : {}) });
+      }
       openNewChangeEditor();
-    }, { current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage, !!layer);
+    }, { create: initialSpace => {
+      if (!changeCreationDraftHasInput(changeCreationDraft)) patchChangeCreationDraft({ initialSpace });
+      openNewChangeEditor();
+    }, current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage, !!layer);
   const [railUnread, setRailUnread] = useState(false);
   const pendingSessions = new Set(exploration.work.catalog.conversations.filter(item => item.pending).map(item => item.id));
   const completionReminders = useSessionCompletionReminders(desktop, selectedProject ? connectedSessionId : null);
@@ -208,6 +218,30 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   const [principleSort, updatePrincipleSort] = usePrincipleSortPreference();
   const { requestProjectReturn, projectReturnDialog } = useProjectReturnConfirmation(model, selectedProject, Object.keys(pendingChangeOperations).length > 0, onReturnProject);
+  // Leaving a project can settle live work. Reuse the normal confirmation and
+  // return flow and require an explicit choice in Projects before opening anything.
+  const resourceRequest = useRef<ResourceTarget | null>(null);
+  const [resourceTarget, setResourceTarget] = useState<ResourceTarget | null>(null);
+  const resourceReturn = useProjectReturnConfirmation(model, selectedProject, Object.keys(pendingChangeOperations).length > 0,
+    project => { setResourceTarget(resourceRequest.current); onReturnProject?.(project); });
+  const destination = projects.find(p => p.id === resourceTarget?.project && p.available);
+  const destinationChange = model.project.changes.find(c => c.projectId === selectedProject?.id && c.id === resourceTarget?.change);
+  const destinationSession = agentSessions.find(s => s.projectId === selectedProject?.id && s.id === resourceTarget?.session);
+  const resourceZh = locale === "zh-CN";
+  function locateResource() {
+    if (!selectedProject) {
+      if (destination) void selectProject(destination);
+      return;
+    }
+    if (resourceTarget?.project !== selectedProject.id) return;
+    if (destinationChange) {
+      navigatePage({ space: "changes" });
+      openDetailSection(destinationChange, "runtime");
+    } else if (destinationSession) {
+      selectRailSession(destinationSession.subject?.kind === "change" ? destinationSession.subject.changeId : null, destinationSession.id);
+    }
+    setResourceTarget(null);
+  }
   const [agentSettingsTarget, setAgentSettingsTarget] = useState<string | undefined>();
   function openAgentSettings(adapter?: string) {
     setAgentSettingsTarget(adapter);
@@ -337,7 +371,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   function renderChatConversation(embedded = false, previewActive?: boolean) {
     const area = deskRoot(activeSessionSpace, workspaceView === "exploration" ? exploration.work.current : undefined);
     const zh = locale === "zh-CN";
-    const section = { ...workSectionLabels(t), home: zh ? "首页" : "Home", book: zh ? "手册" : "Handbook", settings: t.settingsTitle }[area];
+    const section = area === "settings" ? t.settingsTitle : area === "book" ? (zh ? "手册" : "Handbook") : conceptLabel(sectionConcept[area], t, true);
     const change = layer ? layer.changeId : selectedChangeId;
     function visit(view: "detail" | "preview") {
       setSelectedChangeId(change);
@@ -438,7 +472,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   function renderRequirements(change: Change) {
     return <section className="detail-section detail-section--requirements">
-      {canEditDraft(change) && <DraftVisualResultEntry change={change} editor={draftVisualResultEditor} busy={savingChange} t={t} />}
+      <header className="draft-requirements-heading">
+        <h3>{t.requirements} <span>{selectedRequirements.length}</span></h3>
+        {canEditDraft(change) && <DraftVisualResultEntry change={change} editor={draftVisualResultEditor} busy={savingChange} t={t} />}
+      </header>
       {selectedRequirements.length > 0 && <ol className="requirement-proof-list">{selectedRequirements.map((requirement, index) => <li className="requirement-proof" key={requirement.id}>
         <details open>
           <DisclosureSummary>
@@ -479,8 +516,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       .filter(action => action.changeId === change.id && action.kind === "approveAndRun")
       .sort((a, b) => b.startedAtMs - a.startedAtMs)[0] : undefined;
     const previousCheck = draftOpenSpecReceipt(latestStartup?.resultSummary);
-    return <><DeliveryDraft key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
-      busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftDelivery}/>{previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}<ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
+    return <ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
+      originals={<DraftOriginals requested={materialEditor === change.id} handled={() => setMaterialEditor(undefined)} key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
+        busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftOriginals} />}
+      previousCheck={previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}
       operations={actionExecutions}
       previewEnabled={previewEnabled}
       runtimeSelectionEditable={capabilityIsAllowed(changeRuntimeById[change.id]?.capabilities.editRuntimeSelection ?? { status: "notApplicable" })}
@@ -491,7 +530,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       context={{ actions: renderContextChangeActions(change), content: renderContextChanges(change) }}
       refine={{ disabled: !intentAvailable("refinePlan") || !model.project.selectedDetail,
         onRequest: (direction) => { void sessionActions.refineChangePlan(change, (key, content) => setChatComposerDrafts((current) => ({ ...current, [key]: content })), direction); } }}
-      servicesRevision={serviceAssistantRevision} onServicesChanged={() => { void lifecycleActions.refreshExecutionReadiness(); }} /></>;
+      servicesRevision={serviceAssistantRevision} onServicesChanged={() => { void lifecycleActions.refreshExecutionReadiness(); }} />;
   }
 
   function renderDetailActions(change: Change) {
@@ -531,7 +570,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   function renderPreviewDetail() {
     if (!selectedAttempt) return null;
-    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.delivery || selectedChange.stage === "Ready")
+    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.definitionDocuments?.references?.length || selectedChange.stage === "Ready")
       ? <PreviewComparison key={JSON.stringify([selectedChange.id,selectedChange.candidateBasis])} change={selectedChange} locale={locale} onRework={reworkChangeFor}
         discuss={() => sessionActions.openPendingSessionForChange(selectedChange)}
         explore={sessionActions.openChangesDraft}/> : null} visible={!layer && workspaceView === "preview"} projectId={selectedProject!.id} changeId={selectedChange!.id} services={selectedAttemptServices} selected={selectedAttemptService}
@@ -559,7 +598,8 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     if (workspaceView === "creation" && activeSessionSpace === "changes") return <CreateChangeDrawer projectId={selectedProject!.id}
       draft={changeCreationDraft} zh={locale === "zh-CN"}
       actions={{
-        setDelivery: (delivery) => patchChangeCreationDraft({delivery}),
+        setSpace: initialSpace => patchChangeCreationDraft({initialSpace}),
+        setOriginals: (draftOriginals) => patchChangeCreationDraft({draftOriginals}),
         setTitle: (value) => patchChangeCreationDraft({ title: value }),
         setDescription: (value) => patchChangeCreationDraft({ description: value }),
         setDestinationRef: (value) => patchChangeCreationDraft({ destinationRef: value }),
@@ -612,7 +652,18 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       services={previewEnabled ? selectedAttemptServices : []} workspacePath={changeRuntimeById[selectedChange.id]?.workspacePath ?? null}
       revealingWorkspace={revealingWorktree} onOpenWorkspace={() => void openAttemptWorktree()} t={t} locale={locale} />;
     return <ChangeWorkspaceSurface key={selectedChange.id} view={workspaceView as "detail" | "chat" | "preview"} workRound={{ projectId: selectedChange.projectId, changeId: selectedChange.id, revision: selectedChange.revision, stage: selectedChange.stage }} header={
-      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id} /></header>} stages={
+      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<Concept display="icon" kind="change" size={17} /><h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id}
+        editMaterials={canEditDraft(selectedChange) && !draftEditSection && !savingChange && (!selectedChange.definitionDocuments || (!selectedChange.definitionFingerprint && selectedChange.draftOriginals?.length)) ? () => {
+          openDetailSection(selectedChange, "definition");
+          setMaterialEditor(selectedChange.id);
+        } : undefined}
+        editContext={canEditDraft(selectedChange) && !savingChange ? () => {
+          openDetailSection(selectedChange, "definition");
+          if (editingContextChangeId !== selectedChange.id) {
+            setEditingContextChangeId(selectedChange.id);
+            setEditingContextIds([...selectedChange.contextChangeIds]);
+          }
+        } : undefined} /></header>} stages={
       <ChangeStageTrack stage={selectedChange.stage} stageLabel={changeStageLabel}
         stageTime={stage => <ChangeTimes change={selectedChange} stage={stage} mode="track" />} />} detail={<ChangeDetailWorkspace
           key={selectedChange.id}
@@ -743,6 +794,18 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => { setDiagnosticsOpen(false); setDiagnosticsExecutionId(null); }} locale={locale} error={diagnosticsExecutionId ? null : changeViewError ?? error} project={selectedProject} executions={actionExecutions} executionId={diagnosticsExecutionId} />
       {renderProjectEntryGate()}
 
+      {resourceReturn.projectReturnDialog}
+      {resourceTarget && (!selectedProject || selectedProject.id === resourceTarget.project) &&
+        <Dialog className="project-return-dialog" onClose={() => setResourceTarget(null)}>
+          <section className="confirmation-card">
+            <h2>{resourceZh ? "定位资源所属工作" : "Locate work"}</h2>
+            <p>{destination?.name ?? resourceTarget.project} · {resourceTarget.title || resourceTarget.session || resourceTarget.change}</p>
+            {(!selectedProject ? destination : destinationChange || destinationSession)
+              ? <button type="button" onClick={locateResource}>{!selectedProject ? resourceZh ? "打开项目" : "Open project" : resourceZh ? "进入工作" : "Open work"}</button>
+              : <p role="status">{resourceZh ? "尚未读取到目标工作" : "Target not available"}</p>}
+            <button type="button" onClick={() => setResourceTarget(null)}>{t.cancel}</button>
+          </section>
+        </Dialog>}
       {!selectedProject ? <ProjectLibrary projects={projects} loading={loading} addDisabled={!desktop || registering} t={t} startupDiagnostics={startupDiagnostics} permissionAttention={permissionAttention} desktopMissing={!desktop} registryError={pendingPath || removalProject ? null : registryError ?? error} onAddProject={chooseFolder} onSelectProject={(project) => { void selectProject(project); }} onRemoveProject={(project) => { setError(null); setRemovalProject(project); }} /> : <WorkspaceErrorBoundary key={selectedProject.id} title={t.workspaceErrorTitle} description={t.workspaceErrorDescription} retryLabel={t.retry}><EvidenceReviewScope projectId={selectedProject.id} changeId={selectedChangeId} revision={model.project.latestProjectionRevision.current} locale={locale} canNavigateRequirement={(changeId, requirementKey) => selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId && selectedRequirements.some(requirement => requirement.id === requirementKey)} onNavigateRequirement={(changeId, requirementKey) => { if (selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId) { setReviewRequirementTarget({ projectId: selectedProject.id, changeId, requirementKey }); openDetailSection(selectedChange, "requirements"); } }}><PreviewConversation.Provider value={previewHost}>
       <FirstUseGuide key={selectedProject.id} project={selectedProject} model={model} agentActions={agentActions} projectActions={projectActions}>
       <ProjectDesk
@@ -766,7 +829,11 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         onOpenChange={(change) => openDetailSection(change)}
         onOpenBlocker={(changeId, blocker) => openChangeBlocker(changeId, blocker.firstId)}
         sessionDropChangeId={newSessionDragLine?.targetChangeId ?? null}
-        onCreateChange={openNewChangeEditor}
+        onCreateChange={() => {
+          const initialSpace = exploration.inSpace && exploration.work.index.spaces.find(item => item.id === exploration.work.current.space && !item.archived)?.id;
+          if (initialSpace && !changeCreationDraftHasInput(changeCreationDraft)) patchChangeCreationDraft({ initialSpace });
+          openNewChangeEditor();
+        }}
         onOpenSettings={() => { resetChangeEditor(); navigatePage({ space: "settings" }); }}
         newConversation={<NewSessionButton primary t={t} trigger={newSessionTriggerForSpace(activeSessionSpace)} pointer={activeSessionSpace === "changes"}
           intentReady={draftAvailable} agentConfigurationRequired={!agentConfigurationAvailable}
@@ -787,7 +854,11 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         }}
         work={exploration.work} activeSessionSpace={activeSessionSpace} onExplore={exploration.open} exploring={workspaceView === "exploration"} inSpace={exploration.inSpace}
         onOpenBehavior={(panel) => { resetChangeEditor(); openBehaviorPanel(panel); }}
-        onOpenDelivery={view => navigatePage({ space: "changes", view })}
+        resources={desktop && <ResourceMonitor key={selectedProject.id} project={selectedProject.id} zh={locale==="zh-CN"} sessions={agentSessions}
+          locateProject={target => { resourceRequest.current = target; resourceReturn.requestProjectReturn(null); }}
+          openChange={id => { navigatePage({ space: "changes" }); openDetailSection({ id }, "runtime"); }}
+          openSession={session => selectRailSession(session.subject?.kind === "change" ? session.subject.changeId : null,session.id)} />}
+        onOpenChangeList={view => navigatePage({ space: "changes", view })}
         behaviorPanel={behaviorPanel}
         behaviorCount={behaviorPanel === "specs" ? openSpec?.entries.length ?? null : principles?.length ?? null}
         behaviorLoading={behaviorPanel === "specs"

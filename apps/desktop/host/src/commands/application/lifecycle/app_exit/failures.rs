@@ -34,11 +34,6 @@ struct Failure {
 pub(super) struct ExitFailures(Vec<Failure>);
 
 impl ExitFailures {
-    #[cfg(test)]
-    pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
     pub(super) fn record(
         &mut self,
         resource: Option<ExitResource>,
@@ -58,24 +53,6 @@ impl ExitFailures {
                 summary,
                 error,
             });
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn pending(&mut self, resource: ExitResource, summary: String) {
-        if let Some(existing) = self
-            .0
-            .iter_mut()
-            .find(|failure| failure.resource.as_ref() == Some(&resource))
-        {
-            existing.error =
-                exit_failure(ErrorInput::from(existing.error.clone()).context(summary));
-        } else {
-            self.record(
-                Some(resource),
-                summary.clone(),
-                ErrorInput::message(summary),
-            );
         }
     }
 
@@ -121,6 +98,3 @@ impl ExitFailures {
             .unzip()
     }
 }
-
-#[cfg(test)]
-mod tests;

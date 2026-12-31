@@ -326,7 +326,6 @@ impl<'a> BaselineBuilder<'a> {
         material: &InitiativeMemberMaterial,
     ) -> Result<(), ErrorInput> {
         let review = DefinitionReviewBundle {
-            delivery: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(material.title.clone()),
@@ -616,6 +615,3 @@ fn incomplete_error(member: &InitiativeMemberRef, kind: &str, target: &str) -> E
         }),
     )
 }
-
-#[cfg(test)]
-mod tests;

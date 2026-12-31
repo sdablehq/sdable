@@ -97,10 +97,6 @@ impl StartupPreparation {
     }
 
     pub(super) fn launch_application(app: tauri::AppHandle) -> Result<(), ErrorInput> {
-        #[cfg(feature = "native-acceptance-test-support")]
-        if let Some(retry) = app.try_state::<super::recovery::probe::ProbeRetry>() {
-            return retry.launch(app.clone());
-        }
         Self::launch_application_with(
             app,
             |app| {
@@ -248,6 +244,3 @@ impl StartupPreparation {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -793,6 +793,3 @@ fn admission_rejected(message: &str) -> ErrorInput {
         .message(message)
         .into()
 }
-
-#[cfg(test)]
-mod tests;

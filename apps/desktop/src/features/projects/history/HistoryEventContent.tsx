@@ -5,7 +5,7 @@ import { evidenceSummary } from "../../evidence/evidenceReading";
 import { shortCommit } from "../../../lib/commitIdentity";
 import { EvidenceContent } from "../../evidence/EvidenceContent";
 import { DefinitionDocumentContent, DefinitionSpecsContent } from "../../definition/DefinitionDocumentContent";
-import { DefinitionRevisionContent } from "../../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "../ProjectDefinitionRevision";
 import type { DefinitionRevisionProposal } from "../../../types/change";
 import type { HistoryEvent } from "../../../types/history";
 import type { Locale } from "../../../i18n/locales";
@@ -150,7 +150,7 @@ function AdaptedContent({ event, locale, onRetry }: { event: HistoryEvent; local
       if (!object(pending) || !nonnegative(pending.revision) || !(pending.baseFrozenRevision === null || nonnegative(pending.baseFrozenRevision)) || typeof pending.approved !== "boolean" || (pending.proposal != null && !object(pending.proposal))) break;
       const proposal = pending.proposal;
       if (proposal != null && !definitionRevisionProposal(proposal)) break;
-      return <><Metadata value={pending} omit={["proposal"]} zh={zh} />{proposal != null && definitionRevisionProposal(proposal) && <DefinitionRevisionContent proposal={proposal} locale={locale} />}</>;
+      return <><Metadata value={pending} omit={["proposal"]} zh={zh} />{proposal != null && definitionRevisionProposal(proposal) && <ProjectDefinitionRevision proposal={proposal} locale={locale} />}</>;
     }
     case "humanAttentionRaised":
       if (string(data.executionId) && blockers(data.blockers) && nullableString(data.confirmationBasis)) return <><Metadata value={data} omit={["kind", "blockers"]} zh={zh} /><BlockerContent blockers={data.blockers} locale={locale} /></>;

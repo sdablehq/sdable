@@ -33,6 +33,3 @@ pub(crate) fn cleanup_workspace(
     })?;
     remove()
 }
-
-#[cfg(test)]
-mod tests;

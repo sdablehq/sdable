@@ -1,4 +1,4 @@
-import { DeliveryRead } from "../projects/DeliveryRead";
+import { DefinitionReferences } from "../projects/DefinitionReferences";
 import { useDefinitionReading } from "./useDefinitionState";
 import { type ReactNode } from "react";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
@@ -39,7 +39,7 @@ export function DefinitionReview({ projectId, review, locale, actions, proposalE
   const expandDetails = (value: boolean) => remember({ expanded: value });
   const contexts = review.documents.contexts ?? [];
   const files = review.documents.files ?? [];
-  const external = files.length > 0 || Boolean(review.delivery && !review.documents.proposal);
+  const external = files.length > 0;
   const fileSection = (path: string) => `file:${encodeURIComponent(path)}` as const;
   const tabs = external
     ? [
@@ -74,8 +74,8 @@ export function DefinitionReview({ projectId, review, locale, actions, proposalE
         {overview && !hideTitle && review.title && <section className="definition-review__title-section">
           <h2>{review.title}</h2>
         </section>}
-        {overview && review.delivery && <DeliveryRead delivery={review.delivery} project={projectId ?? ""} zh={locale === "zh-CN"} />}
-        {show("description") && (!overview || review.delivery?.plan !== review.description) && <section className="definition-review__section" data-overview={overview ? "true" : undefined}>
+        {overview && <DefinitionReferences project={projectId ?? ""} items={review.documents.references} zh={locale === "zh-CN"} />}
+        {show("description") && <section className="definition-review__section" data-overview={overview ? "true" : undefined}>
           {overview && <h2 className="definition-review__section-title">{t.definitionReviewDescription}</h2>}
           <div className="definition-review__section-body">
             <DefinitionDocumentContent content={review.description} locale={locale} kind="description" className="assistant-markdown" />

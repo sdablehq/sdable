@@ -15,12 +15,6 @@ fn project_status(mut status: worktree_git::Status) -> GitObservation {
     }
 }
 
-#[cfg(test)]
-pub(super) fn parse_status(bytes: &[u8]) -> Result<GitObservation, GitMaterialError> {
-    let status = worktree_git::parse_status::<GitMaterialError>(bytes)?;
-    Ok(project_status(status))
-}
-
 impl Operation {
     pub(super) fn observe(&self, source_path: &Path) -> Result<GitObservation, GitMaterialError> {
         if !source_path.is_dir() {
@@ -28,29 +22,19 @@ impl Operation {
         }
         let mut observation =
             project_status(worktree_git::status(&worktree::Runner(self), source_path)?);
+        let outputs = self.checkout_outputs(source_path, &observation.untracked)?;
+        observation
+            .untracked
+            .retain(|p| outputs.binary_search(p).is_err());
         observation.refs = self.branch_refs(source_path)?;
         Ok(observation)
     }
 
     pub(super) fn branch_refs(&self, source_path: &Path) -> Result<Vec<String>, GitMaterialError> {
-        let refs = self.run_git(
+        Ok(worktree_git::objects::branch_names(
+            &worktree::Runner(self),
             source_path,
-            &[
-                "for-each-ref",
-                "--format=%(refname:short)",
-                "refs/heads",
-                "refs/remotes",
-            ],
-        )?;
-        let mut refs: Vec<String> = git_text(&refs.stdout)?
-            .lines()
-            .map(str::trim)
-            .filter(|value| !value.is_empty() && !value.ends_with("/HEAD"))
-            .map(ToOwned::to_owned)
-            .collect();
-        refs.sort();
-        refs.dedup();
-        Ok(refs)
+        )?)
     }
 
     pub(super) fn branch_head(

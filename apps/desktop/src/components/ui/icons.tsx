@@ -1,4 +1,11 @@
+import { LayerDiagonalRegular } from "@fluentui/react-icons/headless/svg/layer-diagonal";
+import { CompassNorthwestRegular } from "@fluentui/react-icons/headless/svg/compass-northwest";
+import { BeakerRegular } from "@fluentui/react-icons/headless/svg/beaker";
+import { BranchRequestRegular } from "@fluentui/react-icons/headless/svg/branch-request";
+import { DocumentCheckmarkRegular } from "@fluentui/react-icons/headless/svg/document-checkmark";
+import { ConnectedRegular } from "@fluentui/react-icons/headless/svg/connected";
 import { StarFilled, StarRegular } from "@fluentui/react-icons/headless/svg/star";
+import { StarLineHorizontal316Regular } from "@fluentui/react-icons/headless/svg/star-line-horizontal";
 import { ArchiveRegular } from "@fluentui/react-icons/headless/svg/archive";
 import { FlagRegular } from "@fluentui/react-icons/headless/svg/flag";
 import { OpenRegular } from "@fluentui/react-icons/headless/svg/open";
@@ -17,6 +24,7 @@ import { SearchRegular } from "@fluentui/react-icons/headless/svg/search";
 import { FilterRegular } from "@fluentui/react-icons/headless/svg/filter";
 import { ArrowEnterLeftRegular } from "@fluentui/react-icons/headless/svg/arrow-enter-left";
 import { ArrowLeftRegular } from "@fluentui/react-icons/headless/svg/arrow-left";
+import { ArrowUpRegular } from "@fluentui/react-icons/headless/svg/arrow-up";
 import { ArrowSortRegular } from "@fluentui/react-icons/headless/svg/arrow-sort";
 import { FlashRegular, FlashFilled } from "@fluentui/react-icons/headless/svg/flash";
 import { TargetRegular } from "@fluentui/react-icons/headless/svg/target";
@@ -25,6 +33,11 @@ import { PauseRegular } from "@fluentui/react-icons/headless/svg/pause";
 import { StopFilled } from "@fluentui/react-icons/headless/svg/stop";
 import { ScreenshotRegular } from "@fluentui/react-icons/headless/svg/screenshot";
 import { SettingsRegular } from "@fluentui/react-icons/headless/svg/settings";
+import { BotRegular } from "@fluentui/react-icons/headless/svg/bot";
+import { PeopleRegular } from "@fluentui/react-icons/headless/svg/people";
+import { TextBulletListRegular } from "@fluentui/react-icons/headless/svg/text-bullet-list";
+import { ArrowSortDownLinesRegular } from "@fluentui/react-icons/headless/svg/arrow-sort-down-lines";
+import { ArrowSortUpLinesRegular } from "@fluentui/react-icons/headless/svg/arrow-sort-up-lines";
 import { BranchRegular } from "@fluentui/react-icons/headless/svg/branch";
 import { DocumentBulletListRegular } from "@fluentui/react-icons/headless/svg/document-bullet-list";
 import { DocumentAddRegular } from "@fluentui/react-icons/headless/svg/document-add";
@@ -32,7 +45,6 @@ import { DocumentTextRegular } from "@fluentui/react-icons/headless/svg/document
 import { ImageRegular } from "@fluentui/react-icons/headless/svg/image";
 import { BookCompassRegular } from "@fluentui/react-icons/headless/svg/book-compass";
 import { DismissCircleRegular } from "@fluentui/react-icons/headless/svg/dismiss-circle";
-import { BoardRegular } from "@fluentui/react-icons/headless/svg/board";
 import type { FluentIcon, FluentIconsProps } from "@fluentui/react-icons/headless";
 import { AddRegular } from "@fluentui/react-icons/headless/svg/add";
 import { AppsRegular } from "@fluentui/react-icons/headless/svg/apps";
@@ -78,6 +90,7 @@ function projectIcon(name: string, Component: FluentIcon) {
 
 export const StarIcon = projectIcon("StarIcon", StarRegular);
 export const StarFilledIcon = projectIcon("StarFilledIcon", StarFilled);
+export const TopicIcon = projectIcon("TopicIcon", StarLineHorizontal316Regular);
 export const ArchiveIcon = projectIcon("ArchiveIcon", ArchiveRegular);
 export const FlagIcon = projectIcon("FlagIcon", FlagRegular);
 export const OpenWindowIcon = projectIcon("OpenWindowIcon", OpenRegular);
@@ -123,11 +136,11 @@ export const ProjectBoxIcon = projectIcon("ProjectBoxIcon", BoxRegular);
 export const NewSessionIcon = projectIcon("NewSessionIcon", ChatAddRegular);
 export const RefreshIcon = projectIcon("RefreshIcon", ArrowSyncRegular);
 export const SendIcon = projectIcon("SendIcon", SendRegular);
+export const ArrowUpIcon = projectIcon("ArrowUpIcon", ArrowUpRegular);
 export const WarningIcon = projectIcon("WarningIcon", WarningRegular);
 export const ShieldIcon = projectIcon("ShieldIcon", ShieldRegular);
 export const CliIcon = projectIcon("CliIcon", WindowConsoleRegular);
 
-export const BoardIcon = projectIcon("BoardIcon", BoardRegular);
 
 export const CancelledIcon = projectIcon("CancelledIcon", DismissCircleRegular);
 
@@ -137,6 +150,11 @@ export const SpecIcon = projectIcon("SpecIcon", DocumentBulletListRegular);
 
 export const DocumentAddIcon = projectIcon("DocumentAddIcon", DocumentAddRegular);
 
+export const BotIcon = projectIcon("BotIcon", BotRegular);
+export const PeopleIcon = projectIcon("PeopleIcon", PeopleRegular);
+export const TextBulletListIcon = projectIcon("TextBulletListIcon", TextBulletListRegular);
+export const ArrowSortDownLinesIcon = projectIcon("ArrowSortDownLinesIcon", ArrowSortDownLinesRegular);
+export const ArrowSortUpLinesIcon = projectIcon("ArrowSortUpLinesIcon", ArrowSortUpLinesRegular);
 export const GuideIcon = projectIcon("GuideIcon", BranchRegular);
 
 export const SettingsIcon = projectIcon("SettingsIcon", SettingsRegular);
@@ -157,3 +175,9 @@ export const FilterIcon = projectIcon("FilterIcon", FilterRegular);
 export const SortIcon = projectIcon("SortIcon", ArrowSortRegular);
 
 export const FlowchartIcon = projectIcon("FlowchartIcon", FlowchartRegular);
+export const LayerDiagonalIcon = projectIcon("LayerDiagonalIcon", LayerDiagonalRegular);
+export const CompassNorthwestIcon = projectIcon("CompassNorthwestIcon", CompassNorthwestRegular);
+export const BeakerIcon = projectIcon("BeakerIcon", BeakerRegular);
+export const BranchRequestIcon = projectIcon("BranchRequestIcon", BranchRequestRegular);
+export const DocumentCheckmarkIcon = projectIcon("DocumentCheckmarkIcon", DocumentCheckmarkRegular);
+export const ConnectedIcon = projectIcon("ConnectedIcon", ConnectedRegular);

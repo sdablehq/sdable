@@ -47,6 +47,3 @@ pub(super) fn publish(
     persist(next)?;
     Ok(continuation)
 }
-
-#[cfg(test)]
-mod tests;

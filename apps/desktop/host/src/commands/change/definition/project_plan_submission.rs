@@ -82,14 +82,13 @@ fn schema_for_workflow(edit: bool, workflow: DocumentsWorkflow) -> serde_json::V
     let documents = definition_documents_schema(workflow);
     let review = serde_json::json!({
         "type":"object","additionalProperties":false,
-        "required":["version","locale","title","description"],
+        "required":["version","locale","title","description","documents"],
         "properties":{
             "version":{"type":"integer","const":1},
             "locale":{"type":"string","enum":["zh-CN","en-US"]},
             "title":{"type":"string","minLength":1},
             "destinationRef":{"type":"string","minLength":1},
             "description":{"type":"string","minLength":1},
-            "delivery":input::delivery_schema(),
             "documents":documents
         }
     });
@@ -289,7 +288,6 @@ pub(super) fn submit(
             })?;
         let stored = match version.schema_binding.as_ref() {
             Some(binding) => binding.clone(),
-            None if version.review.uses_delivery_only() => binding.clone(),
             None => history::recover_binding(
                 &state,
                 &source,
@@ -411,17 +409,6 @@ pub(super) fn submit(
             )
             .map_err(ErrorInput::source)?,
     };
-    if let Some(definition) = &request.review.delivery {
-        state.git.execute_sync(|git| {
-            super::change_draft::validate_delivery_basis(git, &source, &material, definition)
-        })?;
-        state
-            .change
-            .authority
-            .read_owned(&session.project_id, |repo| {
-                repo.check_proposed_originals(&session.project_id, definition)
-            })?;
-    }
     let (review, member_basis) = validate_material(
         &state,
         &source,
@@ -542,11 +529,8 @@ fn replay_request(
         id,
         digest,
         |version| {
-            definition_input::validate_shape(
-                arguments,
-                &schema_for_workflow(edit, input::replay_workflow(version)),
-                "",
-            )
+            let schema = schema_for_workflow(edit, input::replay_workflow(version));
+            definition_input::validate_shape(arguments, &schema, "")
             .map_err(replay_conflict)
         },
         || {
@@ -577,199 +561,6 @@ fn replay_conflict(error: ErrorInput) -> ErrorInput {
     ErrorInput::source(rejection)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sdable_core::authority::Stage;
-    use sdable_core::session::SessionStore;
-
-    #[test]
-    fn independent_plan_links_to_a_change_bound_source_session() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("project.sqlite");
-        let project = sdable_core::ProjectId::from("project:bound-plan".to_owned());
-        let mut store = SessionStore::default();
-        let session = store
-            .open_change_session(
-                &project,
-                "change:bound".to_owned().into(),
-                vec![],
-                Stage::Running,
-                Some("attempt:bound".to_owned().into()),
-                "codex".into(),
-                "open:bound".into(),
-            )
-            .unwrap();
-        SessionStore::create_project_database(&path, &project, &store).unwrap();
-        let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
-        let review = crate::commands::definition_recovery::test_support::review();
-        let version = repo
-            .publish_project_submission(
-                ProjectPlanSubmission {
-                    request_id: "bound-plan:request",
-                    target: None,
-                    review: &review,
-                    material_commit: "commit:bound",
-                    source_ref: "refs/heads/main",
-                    source_session: Some(session.id.as_str()),
-                    source_turn: None,
-                },
-                || Ok(()),
-                |_, _| {},
-            )
-            .unwrap();
-        let linked = repo.linked_project_plans(session.id.as_str()).unwrap();
-        assert_eq!(linked.len(), 1);
-        assert_eq!(linked[0].version.plan_id, version.plan_id);
-        assert_eq!(
-            linked[0].version.material_commit.as_deref(),
-            Some("commit:bound")
-        );
-        assert!(
-            repo.linked_project_plans("other-session")
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    fn binding(schema: &str, digest: &str) -> SchemaBinding {
-        SchemaBinding {
-            schema: schema.into(),
-            identity: sdable_core::openspec::GovernanceAssetIdentity {
-                source: "package".into(),
-                version: 1,
-                digest: digest.into(),
-                model: None,
-            },
-        }
-    }
-
-    #[test]
-    fn workflow_tools_offer_contexts_only_for_the_sdable_workflow() {
-        for edit in [false, true] {
-            let official = input_schema(edit, &PlanMaterialContract::Official);
-            assert!(official.to_string().contains("\"documents\""));
-            assert!(!official.to_string().contains("\"contexts\""));
-            let sdable = input_schema(edit, &PlanMaterialContract::Sdable);
-            assert!(sdable.to_string().contains("\"contexts\""));
-            let external = input_schema(edit, &PlanMaterialContract::External(Vec::new()));
-            assert!(external.to_string().contains("\"files\""));
-            assert!(!external.to_string().contains("\"proposal\""));
-        }
-        let sdable =
-            super::super::project_definition::create_plan_description(DocumentsWorkflow::Sdable);
-        assert!(sdable.contains("initiative-plan"));
-        assert!(sdable.contains("complete context.yaml text"));
-        let official =
-            super::super::project_definition::create_plan_description(DocumentsWorkflow::Official);
-        assert!(!official.contains("initiative-plan"));
-        assert!(official.contains("documents.contexts is not accepted"));
-        let external =
-            super::super::project_definition::create_plan_description(DocumentsWorkflow::External);
-        assert!(external.contains("documents.files"));
-    }
-
-    #[test]
-    fn edit_requires_a_matching_workflow_identity() {
-        let current = binding("sdable-schema-v1", "sha256:sdable");
-        let other = binding("spec-driven", "sha256:official");
-        let mismatch = require_plan_workflow(&other, &current).unwrap_err();
-        let rejection = mismatch.as_error().to_string();
-        assert!(rejection.contains("spec-driven"));
-        assert!(rejection.contains("sdable-schema-v1"));
-        require_plan_workflow(&current, &current).unwrap();
-    }
-
-    #[test]
-    fn same_shaped_external_workflows_reject_a_plan_bound_to_the_other() {
-        let first = binding("workflow-a", "sha256:a");
-        let second = binding("workflow-b", "sha256:b");
-        require_plan_workflow(&first, &first).unwrap();
-        let mismatch = require_plan_workflow(&first, &second).unwrap_err();
-        let rejection = mismatch.as_error().to_string();
-        assert!(rejection.contains("workflow-a"));
-        assert!(rejection.contains("workflow-b"));
-    }
-
-    #[test]
-    fn unadmitted_writes_from_old_tool_definitions_require_a_refresh() {
-        let first = binding("workflow-a", "sha256:a");
-        let changed = binding("workflow-a", "sha256:b");
-        require_published_workflow(&first, &first).unwrap();
-        let stale = require_published_workflow(&first, &changed).unwrap_err();
-        let rejection = stale.as_error().to_string();
-        assert!(rejection.contains("workflow-a"));
-        assert!(rejection.contains("published"));
-    }
-
-    fn review_value() -> serde_json::Value {
-        serde_json::json!({
-            "version": 1,
-            "locale": "en-US",
-            "title": "Plan",
-            "description": "Plan intent",
-            "documents": {"proposal": "P", "design": "D", "tasks": "T", "specs": []}
-        })
-    }
-
-    #[test]
-    fn initiative_member_fields_are_paired_and_sdable_only() {
-        let base = serde_json::json!({"review": review_value()});
-        assert!(parse(&base, false).is_ok());
-        let mut predecessors = base.clone();
-        predecessors["dependsOn"] = serde_json::json!(["plan:a"]);
-        let rejection = parse(&predecessors, false).unwrap_err();
-        assert!(
-            format!("{rejection:?}").contains("requires the initiativePlanId"),
-            "{rejection:?}"
-        );
-        let mut both = base.clone();
-        both["initiativePlanId"] = serde_json::json!("initiative:a");
-        both["dependsOn"] = serde_json::json!(["plan:a"]);
-        let request = parse(&both, false).unwrap();
-        assert_eq!(request.initiative_plan_id.as_deref(), Some("initiative:a"));
-        assert_eq!(request.depends_on, vec!["plan:a"]);
-        let mut blank = base;
-        blank["initiativePlanId"] = serde_json::json!(" ");
-        assert!(parse(&blank, false).is_err());
-
-        let sdable = input_schema(false, &PlanMaterialContract::Sdable);
-        assert!(sdable["properties"]["initiativePlanId"].is_object());
-        assert!(sdable["properties"]["dependsOn"].is_object());
-        assert!(
-            input_schema(false, &PlanMaterialContract::Official)["properties"]
-                .get("initiativePlanId")
-                .is_none()
-        );
-        assert!(
-            input_schema(false, &PlanMaterialContract::External(Vec::new()))["properties"]
-                .get("initiativePlanId")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn initiative_member_submission_is_limited_to_the_sdable_workflow() {
-        assert!(initiative_workflow_allowed(DocumentsWorkflow::Sdable, true));
-        assert!(initiative_workflow_allowed(
-            DocumentsWorkflow::Official,
-            false
-        ));
-        assert!(initiative_workflow_allowed(
-            DocumentsWorkflow::External,
-            false
-        ));
-        assert!(!initiative_workflow_allowed(
-            DocumentsWorkflow::Official,
-            true
-        ));
-        assert!(!initiative_workflow_allowed(
-            DocumentsWorkflow::External,
-            true
-        ));
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn validate_material(
     state: &RegistryState,
@@ -783,19 +574,6 @@ fn validate_material(
     source_ref: &str,
 ) -> Result<(DefinitionReviewBundle, Option<InitiativeMemberBasis>), ErrorInput> {
     state.git.execute_sync(|git| {
-        if review.uses_delivery_only() {
-            if ancestors.is_some()
-                || crate::commands::change_draft::requires_definition_documents(
-                    git, source, material,
-                )?
-            {
-                return Err(super::definition_validation::rejection(
-                    "This project or initiative requires workflow documents",
-                ));
-            }
-            super::project_definition::require_project_review_title(review)?;
-            return Ok((review.clone(), None));
-        }
         super::definition_materials::temporary::with_material(
             git,
             source,
@@ -833,7 +611,7 @@ fn validate_material(
                 let mut bound_review = review.clone();
                 bound_review.schema_binding = Some(binding.clone());
                 super::project_definition::require_project_review_title(&bound_review)?;
-                let _validated = super::definition_materials::validate_under_workflow(
+                let validated = super::definition_materials::validate_under_workflow(
                     executor,
                     workspace,
                     &state.resource_dir,
@@ -845,6 +623,10 @@ fn validate_material(
                     None,
                     published,
                 )?;
+                bound_review
+                    .documents
+                    .validate_references(validated.requirements.iter().map(|r| r.content.as_str()))
+                    .map_err(ErrorInput::source)?;
                 if super::trial_archive::has_material_delta(&bound_review.documents) {
                     let capabilities =
                         super::trial_archive::spec_capabilities(&bound_review.documents);

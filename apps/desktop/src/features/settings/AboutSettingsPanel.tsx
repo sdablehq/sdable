@@ -1,3 +1,5 @@
+import { OperationDiagnostics } from "../actions/OperationDiagnostics";
+import { CrashReports } from "../actions/CrashReports";
 import { SettingsGroup, SettingsRow } from "./SettingsGroup";
 import { AppUpdatePanel } from "./AppUpdatePanel";
 import { ApplicationConfigurationDetails } from "./ApplicationConfigurationDetails";
@@ -37,6 +39,16 @@ export function AboutSettingsPanel({ t, locale }: AboutSettingsPanelProps) {
     <SettingsGroup title={t.appName}>
       <SettingsRow label={t.version}><span className={styles.version}>{appVersion === null ? "—" : appVersion || t.notAvailable}</span></SettingsRow>
       <AppUpdatePanel locale={locale} />
+    </SettingsGroup>
+    <SettingsGroup title={locale === "zh-CN" ? "本机诊断" : "Local diagnostics"}>
+      <SettingsRow label={locale === "zh-CN" ? "运行诊断" : "Run diagnostics"}
+        description={locale === "zh-CN" ? "查找操作耗时、失败阶段和错误编号。" : "Find timings, failed stages and error IDs."}>
+        <OperationDiagnostics locale={locale} />
+      </SettingsRow>
+      <SettingsRow label={locale === "zh-CN" ? "异常报告" : "Incident reports"}
+        description={locale === "zh-CN" ? "查看崩溃、卡顿或进程退出时的记录。" : "Review crashes, stalls and process exits."}>
+        <CrashReports locale={locale} />
+      </SettingsRow>
     </SettingsGroup>
     <ApplicationConfigurationDetails locale={locale} />
     <SettingsGroup title={t.storageMaintenance}><footer><ActionButton purpose="assist" onClick={() => setMaintenanceOpen(true)}>{t.details}</ActionButton></footer></SettingsGroup>

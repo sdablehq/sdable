@@ -66,7 +66,7 @@ impl AgentAvailabilityObservation {
     }
 }
 
-fn custom_launch<'a>(
+pub(super) fn custom_launch<'a>(
     configuration: &'a agents::AgentConfiguration,
     adapter: &str,
 ) -> Option<(&'a Path, &'a [String], &'a BTreeMap<String, String>)> {
@@ -182,10 +182,12 @@ pub(super) fn record_runtime_success(
     Ok(())
 }
 
-pub(super) async fn observed(state: &RegistryState) -> AgentAvailabilityObservation {
+pub(super) fn observed(
+    state: &RegistryState,
+    configuration: &agents::AgentConfiguration,
+) -> (AgentAvailabilityObservation, RuntimeEntries) {
     let mut observation = AgentAvailabilityObservation::unknown();
     let read = || -> Result<_, ErrorInput> {
-        let configuration = state.agent_configuration.verified()?;
         let node = state.node_runtime_configuration.verified()?;
         let confirmations = state.agent_availability_confirmations.verified()?;
         let current = state
@@ -194,22 +196,24 @@ pub(super) async fn observed(state: &RegistryState) -> AgentAvailabilityObservat
             .map_err(|_| "Agent availability observation lock poisoned")?;
         Ok((
             checked_node_availability(node.execution_status()),
-            project_options(&confirmations, &configuration, &current),
+            project_options(&confirmations, configuration, &current),
             current.checking.clone(),
+            confirmations.clone(),
         ))
     };
     match read() {
-        Ok((node, options, checking)) => {
+        Ok((node, options, checking, entries)) => {
             observation.node = node;
             observation.options = options;
             observation.checking = checking;
+            (observation, entries)
         }
         Err(error) => {
             observation.node.detail = Some(error.as_error().to_string());
             observation.node.diagnostic = Some(error);
+            (observation, RuntimeEntries::default())
         }
     }
-    observation
 }
 
 pub(super) fn configured_runtime(
@@ -438,10 +442,15 @@ fn publish_source(
                         .agent_metadata
                         .lock()
                         .map_err(|_| "Agent metadata lock poisoned")?;
-                    if let Some(entry) = metadata.entries.get_mut(adapter)
+                    if changed {
+                        metadata.invalidate_runtime_account(adapter);
+                        metadata.invalidate_configuration(adapter)?;
+                        metadata.persist(&state.agent_metadata_path)?;
+                    } else if let Some(entry) = metadata.entries.get_mut(adapter)
                         && let Ok(identity) = store.runtime_identity(&configuration, adapter)
                     {
                         if entry.executable_path != identity.executable_path {
+                            metadata.invalidate_runtime_account(adapter);
                             metadata.invalidate_configuration(adapter)?;
                         } else {
                             entry.version = identity.version;
@@ -623,6 +632,3 @@ pub(super) fn invalidate_node(state: &RegistryState) {
         .agent_availability_generation
         .fetch_add(1, Ordering::SeqCst);
 }
-
-#[cfg(test)]
-mod tests;

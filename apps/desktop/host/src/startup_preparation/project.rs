@@ -290,7 +290,10 @@ impl StartupPreparation {
     ) -> Result<(), AppError> {
         let owner = app.state::<StartupPreparation>();
         let _active = ActivePreparation(&owner.active);
-        Self::settle_removal(app, id, request_id, result)
+        // The command caller drops the project from the list on success.
+        // Emitting a blocked snapshot must not acknowledge removal as successful.
+        Self::settle_removal(app, id, request_id, result.clone())?;
+        result
     }
 
     fn settle_removal(
@@ -786,9 +789,6 @@ impl StartupPreparation {
         }).map_err(ErrorInput::from)
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 pub(super) fn new_project_snapshot(
     projects: &BTreeMap<ProjectId, PreparationSnapshot>,

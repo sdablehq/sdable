@@ -1,6 +1,7 @@
 use super::*;
 use std::sync::OnceLock;
 
+mod idea_threads;
 mod orchestration;
 mod plan_request_scope;
 mod queue;
@@ -392,6 +393,137 @@ fn inspect_v17(db: &Connection, project: &ProjectId) -> Result<()> {
     orchestration::inspect_current(db, project)
 }
 
+pub const DRAFT_ORIGINALS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.18-to-19",
+    from: 18,
+    to: 19,
+    inspect_source: inspect_v18,
+    convert: |db, project| {
+        inspect_v18(db, project)?;
+        db.execute_batch(DRAFT_ORIGINALS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const DRAFT_ORIGINALS_LAYOUT: &str = "ALTER TABLE change_definitions ADD COLUMN draft_originals_json TEXT CHECK(draft_originals_json IS NULL OR (json_valid(draft_originals_json) AND json_type(draft_originals_json)='array'));";
+
+fn inspect_v18(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v18(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub(super) const WORK_OWNERSHIP_LAYOUT: &str = include_str!("upgrade/work_ownership.sql");
+
+fn inspect_v19(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v19(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const WORK_OWNERSHIP_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.19-to-20",
+    from: 19,
+    to: 20,
+    inspect_source: inspect_v19,
+    convert: |db, project| {
+        inspect_v19(db, project)?;
+        db.execute_batch(WORK_OWNERSHIP_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const DEFINITION_ONLY_LAYOUT: &str = include_str!("upgrade/definition_only.sql");
+
+fn inspect_v20(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v20(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const DEFINITION_ONLY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.20-to-21",
+    from: 20,
+    to: 21,
+    inspect_source: inspect_v20,
+    convert: |db, project| {
+        inspect_v20(db, project)?;
+        db.execute_batch(DEFINITION_ONLY_LAYOUT).map_err(failure)?;
+        crate::authority_storage::upgrade_v21::convert(db, project)
+    },
+    rebuilds_tables: true,
+};
+
+pub(super) const IDEAS_LAYOUT: &str = include_str!("upgrade/ideas.sql");
+
+fn inspect_v21(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v21(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEAS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.21-to-22",
+    from: 21,
+    to: 22,
+    inspect_source: inspect_v21,
+    convert: |db, project| {
+        inspect_v21(db, project)?;
+        db.execute_batch(IDEAS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const THREAD_LAYOUT: &str = include_str!("upgrade/idea_threads.sql");
+
+fn inspect_v22(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v22(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const THREAD_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.22-to-23",
+    from: 22,
+    to: 23,
+    inspect_source: inspect_v22,
+    convert: |db, project| {
+        inspect_v22(db, project)?;
+        db.execute_batch(THREAD_LAYOUT).map_err(failure)?;
+        idea_threads::backfill_offsets(db)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const IDEA_REFERENCE_LAYOUT: &str = "
+    ALTER TABLE idea_sources DROP COLUMN quote;
+    ALTER TABLE idea_threads ADD COLUMN note_position INTEGER;
+";
+
+fn inspect_v23(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v23(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEA_REFERENCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.23-to-24",
+    from: 23,
+    to: 24,
+    inspect_source: inspect_v23,
+    convert: |db, project| {
+        inspect_v23(db, project)?;
+        db.execute_batch(IDEA_REFERENCE_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -410,6 +542,12 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     WORKSPACE_STEP,
     BLOB_SIZE_STEP,
     WORK_LINKS_STEP,
+    DRAFT_ORIGINALS_STEP,
+    WORK_OWNERSHIP_STEP,
+    DEFINITION_ONLY_STEP,
+    IDEAS_STEP,
+    THREAD_STEP,
+    IDEA_REFERENCE_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
@@ -595,3 +733,5 @@ fn add_view_sources(tx: &Connection, project: &ProjectId) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::historical;

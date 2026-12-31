@@ -1,8 +1,6 @@
 use super::*;
 use crate::{error::ErrorInput, work_round::RuntimeWorkRoundBlocker};
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-pub(crate) mod tests;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

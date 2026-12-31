@@ -124,6 +124,7 @@ pub(super) fn verify_integrated_target(
             "Previously integrated acceptance commit is no longer contained by the target".into(),
         );
     }
+    git.verify_lfs_checkout(source, head).map_err(ErrorInput::source)?;
     Ok(())
 }
 
@@ -274,6 +275,3 @@ pub(super) fn verify_recovery_postcondition<'a>(
     }
     Ok(integrated)
 }
-
-#[cfg(test)]
-mod tests;

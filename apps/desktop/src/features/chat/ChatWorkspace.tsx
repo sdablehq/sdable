@@ -1,4 +1,6 @@
+import { Concept } from "../../components/ui/Concept";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { IdeaSidebar } from "../ideas/IdeaLibrary";
 import type { ProjectPlanEntryFact } from "../../types/session";
 import type { SessionViewId } from "../../types/projection";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -40,6 +42,7 @@ type ChatWorkspaceProps = {
   onArchive?: (() => void) | undefined;
   projectPlanEntry?: ProjectPlanEntry | undefined;
   sessionViews: readonly SessionViewId[];
+  ideaScope?: { project: string; session: string; zh: boolean } | undefined;
   reviewAction?: ReactNode;
   workRoundProgress?: ReactNode;
   workRoundDiagnostic?: ReactNode;
@@ -52,7 +55,7 @@ type ChatWorkspaceProps = {
 
 type Side = "left" | "right";
 
-export function ChatWorkspace({ compactSides, embedded, active = true, scope, changeContext, changeContextTitle, title, chatLabel, backNavigation, viewTabs, lifecycle, archiveDisabled, archiveLabel, onArchive, projectPlanEntry, sessionViews, reviewAction, workRoundProgress, workRoundDiagnostic, sessionWarning, workRoundLabel = "Work rounds", actionsLabel = "Session actions", closeLabel = "Close", children }: ChatWorkspaceProps) {
+export function ChatWorkspace({ compactSides, embedded, active = true, scope, changeContext, changeContextTitle, title, chatLabel, backNavigation, viewTabs, lifecycle, archiveDisabled, archiveLabel, onArchive, projectPlanEntry, sessionViews, ideaScope, reviewAction, workRoundProgress, workRoundDiagnostic, sessionWarning, workRoundLabel = "Work rounds", actionsLabel = "Session actions", closeLabel = "Close", children }: ChatWorkspaceProps) {
   const views = SESSION_VIEW_ORDER.filter(id => sessionViews.includes(id));
   const [readingArea, setReadingArea] = useState<HTMLDivElement | null>(null);
   const [actionsHost, setActionsHost] = useState<HTMLDivElement | null>(null);
@@ -143,7 +146,7 @@ export function ChatWorkspace({ compactSides, embedded, active = true, scope, ch
   return <section ref={attachRoot} className={`chat-workspace chat-workspace--${scope}${embedded ? " chat-workspace--embedded" : ""}`} aria-label={chatLabel}>
     {!embedded && <header className="chat-workspace__header workspace-page-header" data-tauri-drag-region>
       {backNavigation}
-      <div className="chat-workspace__heading"><h2 className="workspace-entity-title" title={title}>{title}</h2>{changeContext && <p className={`workspace-page-context${changeContextTitle ? " workspace-page-context--session" : ""}`} title={changeContextTitle}>{changeContext}</p>}</div>
+      <div className="chat-workspace__heading"><h2 className="workspace-entity-title" title={title}>{scope === "change" && changeContextTitle && <Concept kind="change" display="icon" size={17} />}{title}</h2>{changeContext && <p className={`workspace-page-context${changeContextTitle ? " workspace-page-context--session" : ""}`} title={changeContextTitle}>{changeContext}</p>}</div>
       {viewTabs}
     </header>}
     {(sessionWarning || workRoundDiagnostic) && <div style={{ gridRow: "warning", minWidth: 0 }}>
@@ -161,7 +164,9 @@ export function ChatWorkspace({ compactSides, embedded, active = true, scope, ch
       </aside>}
       {hasActions && <aside ref={rightPanel} id={rightPanelId} className="chat-workspace__side chat-workspace__side--right" aria-label={actionsLabel} hidden={rightHidden} inert={rightHidden}>
         {compact && sideHeader(actionsLabel, "right")}
-        {actions}
+        {ideaScope && sessionViews.includes("ideas")
+          ? <IdeaSidebar key={JSON.stringify([ideaScope.project, ideaScope.session])} {...ideaScope} active={active}>{actions}</IdeaSidebar>
+          : actions}
       </aside>}
       <div ref={attachReadingArea} className="chat-workspace__content"><SessionViewContext.Provider value={{ host: active ? actionsHost : null, slots, views, projectPlanEntry, active }}>{children}</SessionViewContext.Provider></div>
     </div>

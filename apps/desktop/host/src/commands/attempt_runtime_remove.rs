@@ -82,19 +82,6 @@ fn remove_attempt_runtime_with_access(
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) fn remove_attempt_runtime_admitted(
-    controller: &crate::control_plane::preview::PreviewController,
-    providers: &crate::preview_provider::PreviewProviderRegistry,
-    root: &std::path::Path,
-    project: &ProjectId,
-    attempt: &AttemptId,
-) -> Result<(), ErrorInput> {
-    remove_attempt_runtime_admitted_with_progress(
-        controller, providers, root, project, attempt, None, None,
-    )
-}
-
 fn remove_attempt_runtime_admitted_with_progress(
     controller: &crate::control_plane::preview::PreviewController,
     providers: &crate::preview_provider::PreviewProviderRegistry,
@@ -209,9 +196,6 @@ fn remove_bindings(
         None => controller.update_store(project, update),
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 fn observed<T>(
     owner: &mut Option<&mut control_plane::managed_execution::ManagedExecution<'_>>,

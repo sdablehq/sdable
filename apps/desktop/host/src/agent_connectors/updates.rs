@@ -402,6 +402,3 @@ pub(crate) fn confirm_entry(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

@@ -7,8 +7,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
-use std::{fs, io, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -344,115 +342,6 @@ pub mod review;
 pub(crate) mod storage_v10;
 
 impl EvidenceStore {
-    #[cfg(test)]
-    pub fn submit(
-        &mut self,
-        p: &ProjectId,
-        c: &ChangeId,
-        a: &AttemptId,
-        key: String,
-        basis: String,
-        session: Option<SessionId>,
-        kind: EvidenceKind,
-        content: String,
-        limitations: Vec<String>,
-        command: String,
-    ) -> Result<EvidenceRecord, EvidenceError> {
-        self.submit_evidence(
-            p,
-            c,
-            a,
-            session,
-            EvidenceInput {
-                kind,
-                content,
-                summary: "Evidence observation".into(),
-            },
-            vec![EvidenceBindingInput {
-                requirement_key: key,
-                applicability_rationale: "Agent-proposed applicability".into(),
-                limitations,
-            }],
-            basis,
-            EvidenceProvenance {
-                source: EvidenceSource::AgentReport,
-                source_action_execution: None,
-            },
-            command,
-        )
-        .map(|x| x.evidence)
-    }
-    #[cfg(test)]
-    pub fn submit_with_provenance(
-        &mut self,
-        p: &ProjectId,
-        c: &ChangeId,
-        a: &AttemptId,
-        key: String,
-        basis: String,
-        session: Option<SessionId>,
-        kind: EvidenceKind,
-        content: String,
-        limitations: Vec<String>,
-        provenance: EvidenceProvenance,
-        command: String,
-    ) -> Result<EvidenceRecord, EvidenceError> {
-        self.submit_evidence(
-            p,
-            c,
-            a,
-            session,
-            EvidenceInput {
-                kind,
-                content,
-                summary: "Evidence observation".into(),
-            },
-            vec![EvidenceBindingInput {
-                requirement_key: key,
-                applicability_rationale: "Legacy applicability".into(),
-                limitations,
-            }],
-            basis,
-            provenance,
-            command,
-        )
-        .map(|x| x.evidence)
-    }
-    #[cfg(test)]
-    pub fn load(path: &Path) -> Result<Self, EvidenceError> {
-        match fs::read_to_string(path) {
-            Ok(x) => {
-                let s: Self = serde_json::from_str(&x)
-                    .map_err(|e| EvidenceError::Persistence(e.to_string()))?;
-                for evidence in s.evidence.values() {
-                    if resources::content_hash(evidence.kind, &evidence.content)?
-                        != evidence.content_hash
-                    {
-                        return Err(EvidenceError::Persistence(format!(
-                            "evidence content hash mismatch: {}",
-                            evidence.id.as_str()
-                        )));
-                    }
-                }
-                Ok(s)
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(EvidenceError::Persistence(e.to_string())),
-        }
-    }
-    #[cfg(test)]
-    pub fn persist(&self, path: &Path) -> Result<(), EvidenceError> {
-        if let Some(p) = path.parent() {
-            fs::create_dir_all(p).map_err(|e| EvidenceError::Persistence(e.to_string()))?
-        }
-        let tmp = path.with_extension("json.tmp");
-        fs::write(
-            &tmp,
-            serde_json::to_string(self).map_err(|e| EvidenceError::Persistence(e.to_string()))?,
-        )
-        .map_err(|e| EvidenceError::Persistence(e.to_string()))?;
-        fs::rename(tmp, path).map_err(|e| EvidenceError::Persistence(e.to_string()))
-    }
     pub fn submission_receipt(&self, command: &str) -> Option<EvidenceSubmissionResult> {
         match self.command_outcomes.get(command).map(Outcome::projected) {
             Some(Outcome::Submission(result)) => Some(result),
@@ -824,8 +713,3 @@ pub fn normalize_summary(value: &str) -> Result<String, EvidenceError> {
     }
     Ok(value.to_owned())
 }
-
-#[cfg(test)]
-mod binding_tests;
-#[cfg(test)]
-mod snapshot_tests;

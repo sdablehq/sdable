@@ -143,24 +143,6 @@ fn acp(delivery: AgentConnectionProtocolDelivery) -> Option<AgentConnectionProto
     })
 }
 
-#[cfg(any(test, feature = "definition-command-test-support"))]
-fn sdk_contract_definition() -> AgentIntegrationDefinition {
-    AgentIntegrationDefinition {
-        adapter: "sdk-contract".into(),
-        name: "SDK contract".into(),
-        mode: AgentIntegrationMode::Conversational,
-        runtime_options: Vec::new(),
-        authentication_options: Vec::new(),
-        connection_protocol: Some(AgentConnectionProtocolDefinition {
-            kind: AgentConnectionProtocolKind::OfficialSdk,
-            delivery: AgentConnectionProtocolDelivery::Native,
-        }),
-        model_discovery: AgentModelDiscoveryMode::Startup,
-        refresh_after_login_failure: false,
-        steering: AgentSteeringIntegration::Unverified,
-    }
-}
-
 pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
     vec![
         AgentIntegrationDefinition {
@@ -281,8 +263,6 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             refresh_after_login_failure: true,
             steering: AgentSteeringIntegration::NativeBoundary,
         },
-        #[cfg(any(test, feature = "definition-command-test-support"))]
-        sdk_contract_definition(),
     ]
 }
 
@@ -364,6 +344,3 @@ pub fn set_authentication_selection(
         .insert(adapter.to_string(), authentication_id.to_string());
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

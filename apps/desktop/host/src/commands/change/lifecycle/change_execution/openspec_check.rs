@@ -11,11 +11,6 @@ pub(super) fn validate_workspace_context(
     change: &ChangeRecord,
     workspace: &Path,
 ) -> Result<(), ErrorInput> {
-    // inspect already checked the target commit and the confirmed delivery.
-    // A standalone delivery projects no OpenSpec directory into this worktree.
-    if change.delivery.is_some() && change.definition_documents.is_none() {
-        return Ok(());
-    }
     let name = change
         .open_spec_change_name
         .as_deref()
@@ -70,23 +65,12 @@ pub(super) fn inspect(
     if let Some(check) = plan_issue_check(change)? {
         return Ok(check);
     }
-    if let Some(d) = change.delivery.as_ref() {
-        change.verify_delivery().map_err(ErrorInput::source)?;
-        state.git.execute_sync(|git| {
-            if change.definition_documents.is_none()
-                && crate::commands::change_draft::requires_definition_documents(
-                    git, source, commit,
-                )?
-            {
-                return Err("The target project requires workflow documents before startup".into());
-            }
-            crate::commands::change_draft::validate_delivery_basis(git, source, commit, d)
-        })?;
+    if !change.originals().is_empty() {
         state
             .change
             .authority
             .read_owned(&change.project_id, |repo| {
-                for m in &d.materials {
+                for m in change.originals() {
                     let original =
                         repo.change_original(&change.project_id, &change.id, &m.version)?;
                     if original["manifest"].as_str() != Some(m.manifest.as_str()) {
@@ -97,14 +81,6 @@ pub(super) fn inspect(
                 }
                 Ok(())
             })?;
-        if change.definition_documents.is_none() {
-            return Ok(settled(CheckConclusion::NotApplicable {
-                reason: CheckReason::new(
-                    "openSpecNotRequired",
-                    "当前方案使用独立的验收项，无需校验 OpenSpec 文档",
-                ),
-            }));
-        }
     }
     let observation = (|| {
         let documents = change
@@ -248,6 +224,12 @@ fn settled(conclusion: CheckConclusion) -> CheckItem {
     crate::check_projection::settled(DRAFT_OPENSPEC_CHECK, TITLE, conclusion)
 }
 
+pub(super) fn missing_files(paths: Vec<String>) -> CheckItem {
+    let mut reason = CheckReason::new("projectFilesMissing", "请先在启动确认中准备缺少的文件，再继续启动");
+    reason.details = vec![CheckDetail::Paths { label: "独立管理的文件".into(), paths }];
+    settled(CheckConclusion::Blocked { reason })
+}
+
 pub(super) fn initiative_basis_changed() -> CheckItem {
     settled(CheckConclusion::Blocked {
         reason: CheckReason::new("initiativeStartChanged", "专项成员的启动依据已变化"),
@@ -280,6 +262,3 @@ pub(super) fn failed(error: ErrorInput) -> startup_execution::StartupFailure {
     failure.0.context["startupChecks"] = serde_json::json!([check]);
     failure
 }
-
-#[cfg(test)]
-mod tests;

@@ -194,7 +194,7 @@ function reuseEntities<T extends { id: string; revision: number }>(previous: T[]
 
 export function publishProjectProjection(scope: ProjectStore, projection: ProjectProjection) {
   if (projection.projectId !== scope.projectId) throw new Error("Projection belongs to another Project");
-  const allowedViews = new Set(["definition-plan", "subsessions"]);
+  const allowedViews = new Set(["definition-plan", "subsessions", "ideas"]);
   for (const item of projection.sessions) {
     if (!Array.isArray(item.sessionViews) || item.sessionViews.some(view => !allowedViews.has(view)) || new Set(item.sessionViews).size !== item.sessionViews.length) {
       throw new Error(`Invalid session view projection for ${item.session.id}`);

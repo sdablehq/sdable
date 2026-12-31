@@ -13,6 +13,14 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        if webview.label() == MAIN_WINDOW_LABEL {
+            crate::runtime_log::host_diagnostics::crashes::rendering_ended();
+        }
+        // Installing a hook replaces tauri-runtime-wry's default reload.
+        let _ = webview.reload();
+    });
     let app = sdable_preview::configure(builder)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -21,6 +29,7 @@ pub fn run() {
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
+        .manage(commands::ideas::Observation::default())
         .manage(commands::dictation::Dictation::default())
         .manage(commands::work_surface::WindowState::default())
         .on_window_event(|window, event| {
@@ -70,10 +79,21 @@ pub fn run() {
                 crate::runtime_log::storage_timing::project_write,
             );
             control_plane::task_supervisor::install(app.handle());
+            if let Ok(owner) = control_plane::task_supervisor::supervisor(app.handle()) {
+                use control_plane::task_supervisor::{TaskLifetime, TaskOutcome};
+                let owner=Arc::downgrade(&owner);
+                runtime_log::operation_trace::install(Box::new(move |drain, failed| {
+                    owner.upgrade().is_some_and(|owner| owner.try_submit_blocking(
+                        "localDiagnosticWrite", TaskLifetime::Maintenance,
+                        move || {drain();TaskOutcome::infallible(())},
+                        move |outcome| async move {
+                            if outcome.is_err(){failed();}
+                            Ok(())
+                        }).is_ok())
+                }));
+            }
             restore_main_window(app.handle());
             startup_preparation::StartupPreparation::start_application(app.handle().clone());
-            #[cfg(feature = "native-acceptance-test-support")]
-            crate::native_preview::start_acceptance(app.handle());
             Ok(())
         })
         .invoke_handler(|invoke| crate::response::native::invoke(invoke, |invoke: crate::response::native::Invoke| {
@@ -106,6 +126,11 @@ pub fn run() {
             let handler: fn(crate::response::native::Invoke) -> bool = tauri::generate_handler![
             commands::projections_and_capture::get_startup_diagnostics,
             commands::projections_and_capture::read_host_diagnostics,
+            commands::projections_and_capture::read_operation_trace,
+            commands::projections_and_capture::record_page_trace,
+            commands::projections_and_capture::reveal_operation_trace,
+            commands::projections_and_capture::incident_reports,
+            commands::projections_and_capture::incident_heartbeat,
             startup_preparation::get_startup_preparation,
             startup_preparation::get_project_preparation,
             startup_preparation::prepare_project,
@@ -132,10 +157,11 @@ pub fn run() {
             commands::agent_authentication::get_agent_authentication_inventory,
             commands::agent_authentication::refresh_agent_account_authentication,
             commands::agent_connection::set_custom_agents,
+            commands::agent_connection::set_agent_launch_settings,
             commands::agent_connection::prepare_agent_target,
             commands::agent_connection::release_agent_draft_scope,
             commands::agent_connection::warm_agent_session,
-            commands::agent_authentication::open_agent_auth_configuration,
+            commands::agent_authentication::selected::open_agent_auth_configuration,
             commands::agent_connection::get_agent_configuration,
             commands::agent_intents::get_agent_intents,
             commands::agent_intents::save_agent_intents,
@@ -145,6 +171,7 @@ pub fn run() {
             commands::agent_connector_updates::get_agent_connector_updates,
             commands::agent_connector_updates::check_agent_connector_updates,
             commands::agent_connector_updates::install_agent_connector,
+            commands::agent_connector_updates::remove_agent_connector,
             commands::agent_connector_updates::cancel_agent_connector_install,
             commands::agent_authentication::run_agent_login,
             commands::agent_authentication::save_agent_api_key,
@@ -184,6 +211,8 @@ pub fn run() {
             commands::preview_lifecycle::preview_runtime_action,
             commands::preview_lifecycle::get_preview_runtime_status,
             commands::attempt_runtime_lifecycle::get_attempt_resource_metrics,
+            commands::attempt_runtime_lifecycle::resources::read_resource_overview,
+            commands::attempt_runtime_lifecycle::resources::read_machine_load,
             commands::attempt_runtime_lifecycle::refresh_attempt_service,
             commands::attempt_runtime_lifecycle::read_attempt_service_logs,
             commands::projections_and_capture::capture_attempt_preview,
@@ -231,6 +260,9 @@ pub fn run() {
             commands::candidate_gate::verify_candidate,
             commands::work_surface::open_work_surface,
             commands::work_surface::read_work_surface,
+            commands::ideas::read_project_ideas,
+            commands::ideas::update_project_ideas,
+            commands::ideas::retry_observe,
             commands::exploration::read_exploration,
             commands::exploration::update_exploration,
             commands::candidate_and_agent_turn::list_agent_sessions,
@@ -272,6 +304,7 @@ pub fn run() {
             commands::agent_interaction::open_agent_interaction_url,
             commands::external_url::open_external_url,
             commands::local_document::open_local_document,
+            commands::local_document::chat_image::read_chat_image,
             commands::agent_interaction::respond_agent_interaction,
             commands::agent_interaction::get_change_interactions,
             commands::agent_interaction::process_session_interaction,
@@ -297,8 +330,6 @@ pub fn run() {
             commands::change_draft::create_draft_from_cancelled_plan,
             commands::change_draft::set_change_context_changes,
             commands::change_draft::update_change_draft,
-            commands::change_draft::read_delivery_markdown,
-            commands::change_draft::delivery_discussion,
             commands::change_draft::add_visual_result_requirement,
             commands::change_draft::remove_change_requirement,
             commands::change_draft::delete_change,
@@ -317,6 +348,7 @@ pub fn run() {
             commands::definition_revision::decision::read_definition_revision,
             commands::definition_confirmation::confirm_definition_review,
             commands::definition_confirmation::get_definition_save_command,
+            commands::project_resources::project_resources,
             commands::change_git_observation::get_change_git_graph,
             commands::change_execution::approve_and_run_change,
             commands::execution_and_acceptance::get_startup_recovery_operation,
@@ -385,13 +417,19 @@ pub fn run() {
         .build(application_context())
         .expect("error while building Sdable desktop");
     app.run(|app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            runtime_log::operation_trace::shutdown();
+            crate::runtime_log::host_diagnostics::crashes::shutdown();
+        }
         if matches!(event, tauri::RunEvent::MainEventsCleared)
             && let Ok(owner) = control_plane::task_supervisor::supervisor(app_handle)
         {
             owner.poll();
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-            app_handle.state::<commands::dictation::Dictation>().cancel();
+            app_handle
+                .state::<commands::dictation::Dictation>()
+                .cancel();
             if commands::app_exit::handle_exit_requested(app_handle) {
                 api.prevent_exit();
             }
@@ -402,7 +440,8 @@ pub fn run() {
             ..
         } = event
             && (restores_main_window_on_reopen(has_visible_windows)
-                || app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                || app_handle
+                    .get_webview_window(MAIN_WINDOW_LABEL)
                     .is_some_and(|main| main.is_minimized().unwrap_or(false)))
         {
             restore_main_window(app_handle);

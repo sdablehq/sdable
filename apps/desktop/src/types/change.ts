@@ -37,7 +37,10 @@ export interface ChangeGitGraph {
   commits: ChangeGitCommit[];
 }
 
+export type DefinitionReference = { original: Original; requirements: string[] };
+
 export interface DefinitionDocuments {
+  references?: DefinitionReference[];
   proposal: string;
   design: string;
   specs: { capability: string; content: string }[];
@@ -67,17 +70,9 @@ export interface DefinitionRevision {
   versionId?: string | null;
 }
 
-export type Original = { space?: string; version: string; manifest: string };
-export type Commitment = { key: string; content: string; scenarios: string[]; versions: string[] };
-export type DeliveryDefinition = {
-  plan: string;
-  materials: Original[];
-  requirements: Commitment[];
-  revision?: {kind: "proposed"; text: string} | {kind: "markdown"; path: string; original: string; text: string} | undefined;
-};
-
+export type Original = { space?: string | undefined; version: string; manifest: string };
 export interface Change {
-  delivery?: DeliveryDefinition | null;
+  draftOriginals?: Original[];
   definitionRevision?: DefinitionRevision | null;
   id: string;
   projectId: string;
@@ -108,7 +103,7 @@ export interface Change {
 }
 
 export type RequirementOperation = "added" | "modified" | "removed";
-export type RequirementKind = "openSpec" | "visualResult" | "outcome";
+export type RequirementKind = "openSpec" | "visualResult";
 
 export interface Requirement {
   id: string;

@@ -117,6 +117,3 @@ pub fn provider_project_title(locale: OutputLocale, title: Option<&str>) -> Stri
         (OutputLocale::EnUs, None) => "Sdable: Project Session".into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

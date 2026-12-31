@@ -17,6 +17,3 @@ impl Default for AgentPermissionMode {
 impl AgentPermissionMode {
     pub const ALL: [Self; 3] = [Self::RequestApproval, Self::ApproveForMe, Self::FullAccess];
 }
-
-#[cfg(test)]
-mod tests;

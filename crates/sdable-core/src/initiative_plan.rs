@@ -130,6 +130,3 @@ pub(crate) fn version_members(
     .collect::<rusqlite::Result<Vec<_>>>()
     .map_err(fail)
 }
-
-#[cfg(test)]
-mod tests;

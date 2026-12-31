@@ -1,5 +1,77 @@
 # App changelog · 应用更新日志
 
+## 0.2.6
+
+### English
+
+#### Important Notes
+
+- **Project data.** Back up your projects and local Sdable data before opening them in this version. Older versions cannot open an upgraded project database directly.
+- **Git extensions.** Authorized writes can now run hooks, filters and signing tools configured in your repository. Review those settings before working with a project you do not trust.
+
+#### New Features
+
+- **Ideas.** Capture a thought in the conversation sidebar or let the current Agent record it. Group ideas by topic, follow related points and jump back to the original message. Browse ideas across conversations in the same project.
+- **Independent observation.** Optionally assign Observe to an Agent connection in Settings. During discussions and drafting, the selected connection receives conversation text and relevant ideas for extraction. Model usage may incur charges.
+
+#### Improvements
+
+- **Session replies.** Answering a question in a blocker or submitting a form now resumes the source conversation automatically. If resuming fails, retry without answering again.
+- **Git compatibility.** Fixed project operations that stopped with error 90903 when using a custom hooks directory or included configuration. Worktrees, commits and Git LFS now follow more of your existing Git settings.
+
+### 简体中文
+
+#### 重要提醒
+
+- **项目数据。** 首次打开项目会升级数据库。请先备份项目和 Sdable 本地数据，旧版无法直接打开升级后的项目库。
+- **Git 扩展。** 已授权的写入操作现在可能运行仓库配置的钩子、过滤器和签名程序。处理不熟悉的项目时，请先检查这些配置。
+
+#### 新功能
+
+- **想法。** 在会话侧栏随手记下想法，也可以由当前 Agent 记录。按讨论方向整理、展开查看相关想法，或跳回当时的消息。在探索页还能跨会话浏览项目里的想法。
+- **独立观察。** 可在设置中为 Observe 选择 Agent 连接。开启后，讨论和草拟会话的对话正文及相关想法会交给该连接提炼，可能产生模型调用费用。
+
+#### 体验优化
+
+- **会话接续。** 在阻塞卡中回答问题或提交表单后，来源会话会自动继续。接续失败时可以直接重试，无需重新作答。
+- **Git 兼容性。** 修复自定义钩子目录、引用其他 Git 配置文件等情况下项目操作因 90903 中断的问题。工作树、提交与 Git LFS 更好地沿用项目现有配置。
+
+## 0.2.5
+
+### English
+
+#### Important Notes
+
+- **Compatibility.** Sdable now requires macOS 14 or later on Apple silicon. Opening a project upgrades its database. Back up your project and local Sdable data before upgrading. Earlier versions cannot open the upgraded database directly.
+
+#### New Features
+
+- **Project resources.** See files managed by Git LFS in project settings. If content is missing, Sdable identifies the affected files and helps you prepare them before retrying. Having Git LFS installed no longer blocks importing an ordinary folder.
+- **References and acceptance.** Choose snapshots while drafting a change and review which requirements they support when confirming the definition. Adding a snapshot no longer creates an acceptance item automatically.
+- **Spaces.** Move a change or experiment between spaces while retaining its source and references to work in other spaces.
+
+#### Improvements
+
+- **Chat.** Preview local Markdown images in the conversation. When your agent is ready after a restart, send a message directly. Connection notices, approvals and questions share one panel above the composer.
+- **Project setup.** New projects start with the Sdable schema selected. You can still choose plain OpenSpec or a custom schema.
+
+### 简体中文
+
+#### 重要提醒
+
+- **兼容性。** Sdable 现需搭载 Apple 芯片且运行 macOS 14 或更高版本的 Mac。打开项目时会升级数据库，请先备份项目和 Sdable 本地数据。旧版无法直接打开升级后的数据库。
+
+#### 新功能
+
+- **项目资源。** 在项目设置中查看由 Git LFS 独立管理的文件。缺少内容时，Sdable 会列出受影响的文件，帮助你准备好资源后重试。电脑上安装了 Git LFS 也能正常导入普通文件夹。
+- **参考材料与验收。** 新建变更时可以选择定稿，确认定义时再核对每份定稿对应的验收项。添加定稿不再自动生成验收项。
+- **空间。** 可以调整变更或实验的所属空间，同时保留来源和跨空间引用。
+
+#### 体验优化
+
+- **对话。** 可以在对话中预览 Markdown 引用的本地图片。重启后，Agent 就绪即可直接发送消息。连接提示、权限审批和提问共用输入框上方的面板。
+- **项目初始化。** 新项目默认选中 Sdable 治理方案，仍可选择纯 OpenSpec 或自定义方案。
+
 ## 0.2.4
 
 ### English

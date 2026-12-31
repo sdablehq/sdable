@@ -49,16 +49,6 @@ pub(in crate::commands) async fn settle_admitted(
     settle_using(app, project, change, expected_command, admit_agent).await
 }
 
-#[cfg(feature = "definition-command-test-support")]
-pub(in crate::commands) async fn settle_for_probe(
-    app: &tauri::AppHandle,
-    project: &ProjectId,
-    change: &sdable_core::authority::ChangeId,
-    admit: RecoveryAgentAdmission,
-) -> Result<CompletedStartup, StartupFailure> {
-    settle_using(app, project, change, None, admit).await
-}
-
 async fn publish_settled(
     app: &tauri::AppHandle,
     project: &ProjectId,

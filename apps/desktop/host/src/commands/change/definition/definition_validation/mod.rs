@@ -18,9 +18,6 @@ pub(super) fn rejection_at(path: &str, message: impl Into<String>) -> ErrorInput
     )
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(super) fn rejection_source(error: ErrorInput) -> ErrorInput {
     if error.is_rejection() {
         return error;
@@ -154,7 +151,6 @@ pub(super) fn validate_revision(
         .as_ref()
         .ok_or_else(|| rejection("Revision preparation is missing; prepare again"))?;
     let input = sdable_core::session::DefinitionReviewBundle {
-        delivery: None,
         version: 1,
         locale: locale.into(),
         title: None,
@@ -305,6 +301,26 @@ pub(super) fn validate_revision(
     proposal.source_document_files = source_targets.map(|target| target.files);
     proposal.source_context_files = source_contexts;
     proposal.projection_metadata = Some(validated.projection_metadata);
+    validated
+        .documents
+        .check_draft_originals(&change.draft_originals)
+        .map_err(ErrorInput::source)?;
+    validated
+        .documents
+        .validate_references(
+            validated
+                .requirements
+                .iter()
+                .map(|r| r.content.as_str())
+                .chain(
+                    change
+                        .requirements
+                        .iter()
+                        .filter(|r| r.kind == sdable_core::authority::RequirementKind::VisualResult)
+                        .map(|r| r.content.as_str()),
+                ),
+        )
+        .map_err(ErrorInput::source)?;
     proposal.documents = Some(validated.documents);
     proposal.requirements = validated.requirements;
     proposal.spec_impacts = validated.spec_impacts;

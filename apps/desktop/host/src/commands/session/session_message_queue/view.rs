@@ -12,6 +12,8 @@ pub(crate) struct QueueView {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueMessageView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prompt_delivery: Option<sdable_core::session::PromptDelivery>,
     turn_id: TurnId,
     #[serde(skip_serializing_if = "Option::is_none")]
     transcript_sequence: Option<u64>,
@@ -47,6 +49,7 @@ impl From<MessageQueue> for QueueView {
                 .map(|message| {
                     let input = message.input;
                     QueueMessageView {
+                        prompt_delivery: queue.prompt_delivery.get(&message.turn_id).copied(),
                         turn_id: message.turn_id,
                         transcript_sequence: message.transcript_sequence,
                         revision: message.revision,

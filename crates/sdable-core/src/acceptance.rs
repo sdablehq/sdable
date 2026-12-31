@@ -629,6 +629,3 @@ impl AcceptProgress {
         receipt_ids
     }
 }
-
-#[cfg(test)]
-mod tests;

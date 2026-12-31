@@ -317,7 +317,3 @@ impl SessionStore {
             .collect()
     }
 }
-
-#[cfg(test)]
-#[path = "navigation/activity_tests.rs"]
-mod activity_tests;

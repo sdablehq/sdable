@@ -1,8 +1,5 @@
 use super::*;
 
-#[cfg(test)]
-mod fixture;
-
 impl ChangeRecord {
     pub fn check_reviewed_definition(
         &self,

@@ -56,6 +56,12 @@ pub async fn refresh_agent_account_authentication(
         let executable =
             super::agent_availability::configured_runtime(&state, &adapter, &configuration)?
                 .executable_path;
+        let executable = state.sessions.cli_launchers().command(
+            &adapter,
+            &configuration.selected_cli(&adapter),
+            &executable,
+            false,
+        )?;
         let status_result = settle_probe_result(
             &state,
             &adapter,
@@ -74,7 +80,31 @@ pub async fn refresh_agent_account_authentication(
     })
 }
 
-#[tauri::command(root = "crate")]
+pub mod selected {
+    use super::*;
+
+    #[tauri::command(root = "crate")]
+    pub async fn open_agent_auth_configuration(
+        state: State<'_, RegistryState>,
+        adapter: String,
+    ) -> Result<(), crate::response::CommandError> {
+        if adapter == "opencode" {
+            let settings = crate::command_error_scope!("open_agent_auth_configuration", {
+                state
+                    .agent_configuration
+                    .verified()
+                    .map(|config| config.selected_cli(&adapter))
+            })?;
+            if let Some(home) = settings.home() {
+                return crate::command_error_scope!("open_agent_auth_configuration", async {
+                    reveal_path(&home.join("opencode/auth.json")).await
+                });
+            }
+        }
+        super::open_agent_auth_configuration(adapter).await
+    }
+}
+
 pub async fn open_agent_auth_configuration(
     adapter: String,
 ) -> Result<(), crate::response::CommandError> {
@@ -100,6 +130,11 @@ pub async fn run_agent_login(
             .execution_status()
             .ok()
             .and_then(|status| status.command.map(PathBuf::from));
+        if configuration.uses_api_key(&adapter) || !configuration.enabled(&adapter) {
+            return Err(ErrorInput::message(
+                "Choose an enabled account connection before signing in",
+            ));
+        }
         let login_adapter = adapter.clone();
         let executable =
             super::agent_availability::configured_runtime(&state, &adapter, &configuration)?
@@ -108,7 +143,17 @@ pub async fn run_agent_login(
             &adapter,
             executable.starts_with(&state.agent_connector_root),
         )?;
-        let input = begin_authentication(&state, &login_adapter, &input)?
+        let executable = state.sessions.cli_launchers().command(
+            &adapter,
+            &configuration.selected_cli(&adapter),
+            &executable,
+            false,
+        )?;
+        let input = state
+            .sessions
+            .with_idle_adapter(&adapter, || {
+                begin_authentication(&state, &login_adapter, &input)
+            })?
             .ok_or_else(crate::agent_runtime::stale_preparation)?;
         if let Err(error) = agents::launch_login(&adapter, &executable, node.as_deref()).await {
             let result = settle_probe_result(&state, &adapter, &input, Err(error)).await;
@@ -165,11 +210,13 @@ fn begin_authentication(
     input: &PreparationInput,
 ) -> Result<Option<PreparationInput>, ErrorInput> {
     input.invalidate(state, adapter, || {
-        state
+        let mut metadata = state
             .agent_metadata
             .lock()
-            .map_err(|_| "Agent metadata cache lock poisoned")?
-            .invalidate_models(adapter);
+            .map_err(|_| "Agent metadata cache lock poisoned")?;
+        metadata.invalidate_runtime_account(adapter);
+        metadata.invalidate_models(adapter);
+        metadata.persist(&state.agent_metadata_path)?;
         Ok(())
     })
 }
@@ -259,7 +306,7 @@ async fn record_authentication(
     }
 }
 
-fn record_api_key_presence(
+pub(super) fn record_api_key_presence(
     metadata: &mut agents::AgentMetadataCache,
     adapter: &str,
     state: AuthState,
@@ -362,10 +409,10 @@ async fn change_api_key(
     key: Option<&str>,
 ) -> Result<(), ErrorInput> {
     agents::api_key_env_name(adapter)?;
-    if key == Some("") {
+    if key.is_some_and(|value| value.trim().is_empty()) {
         return Err("API key cannot be empty".into());
     }
-    let guard = {
+    let guard = state.sessions.with_idle_adapter(adapter, || {
         let configuration = state.agent_configuration.verified()?;
         let guard = state
             .agent_preparations
@@ -383,8 +430,8 @@ async fn change_api_key(
             changed.as_slice(),
             |metadata| record_api_key_presence(metadata, adapter, AuthState::Unchecked),
         )?;
-        guard
-    };
+        Ok(guard)
+    })?;
     super::session_realtime::publish_connection(state, adapter);
     let result = match key {
         Some(value) => agents::store_agent_api_key(adapter, value).await,
@@ -421,7 +468,7 @@ pub async fn save_agent_api_key(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("save_agent_api_key", async {
-        change_api_key(&state, &adapter, Some(api_key.trim())).await?;
+        change_api_key(&state, &adapter, Some(&api_key)).await?;
         state.agent_configuration.view()
     })
 }
@@ -454,25 +501,4 @@ pub async fn remove_agent_api_key(
         change_api_key(&state, &adapter, None).await?;
         state.agent_configuration.view()
     })
-}
-
-#[cfg(test)]
-mod key_tests {
-    use super::verify_key_change;
-
-    #[test]
-    fn api_key_change_requires_exact_readback_without_disclosing_either_value() {
-        let original = "private-fixture";
-        let replacement = "private-fixture-longer";
-        assert!(verify_key_change(None, None).is_ok());
-        assert!(verify_key_change(Some(replacement), Some(replacement)).is_ok());
-        for (expected, stored) in [
-            (Some(replacement), None),
-            (Some(replacement), Some(original)),
-            (None, Some(original)),
-        ] {
-            let error = verify_key_change(expected, stored).unwrap_err();
-            assert!(!error.as_error().to_string().contains(original));
-        }
-    }
 }

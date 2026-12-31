@@ -1,5 +1,5 @@
 use super::agent_input::AcpPrompt;
-use super::cursor_sdk::{CursorSdkHost, CursorSteerOutcome};
+use super::cursor_sdk::CursorSdkHost;
 use super::sdk_contract::SdkContractHost;
 use super::{
     AcpStreamUpdate, AgentHistoryReadMode, AgentHistoryReadResult, AgentTurnOutput,
@@ -59,10 +59,13 @@ impl SdkHost {
         }
     }
 
-    pub(super) fn release_all(&self) {
+    pub(super) fn release_sessions(&self, deadline: std::time::Instant) -> Result<(), ErrorInput> {
         match self {
-            Self::Contract(host) => host.release_all(),
-            Self::Cursor(host) => host.release_all(),
+            Self::Contract(host) => {
+                host.release_all();
+                Ok(())
+            }
+            Self::Cursor(host) => host.release_sessions(deadline),
         }
     }
 
@@ -102,20 +105,6 @@ impl SdkHost {
             Self::Cursor(host) => {
                 host.run_turn_bound(session_id, request, on_opened, on_dispatched, on_delta)
             }
-        }
-    }
-
-    pub(super) fn steer(
-        &self,
-        session_id: &str,
-        text: String,
-        claim_id: &str,
-    ) -> Result<CursorSteerOutcome, ErrorInput> {
-        match self {
-            Self::Contract(_) => Err(ErrorInput::message(
-                "SDK contract has no verified Steering delivery",
-            )),
-            Self::Cursor(host) => host.steer(session_id, text, claim_id),
         }
     }
 }

@@ -25,6 +25,7 @@ export interface GitDistribution {
   readonly archiveBytes: number;
   readonly archiveSha256: string;
   readonly binarySha256: string;
+  readonly lfs?: { readonly version: string; readonly entry: string; readonly sha256: string; readonly source: string };
   readonly license: string;
   readonly source: string;
   readonly packagingSource: string;
@@ -100,6 +101,13 @@ export function validateGitDistribution(distribution: GitDistribution): void {
       !required.has(distribution.entry)) {
     throw new Error("Managed Git entry declarations conflict");
   }
+  if (distribution.lfs) {
+    const { entry, version, sha256, source } = distribution.lfs;
+    if (entry !== "libexec/git-core/git-lfs" || excluded.has(entry) || !digestPattern.test(sha256) ||
+        !versionPattern.test(version) || source !== `https://github.com/git-lfs/git-lfs/tree/v${version}`) {
+      throw new Error("Invalid managed Git LFS distribution");
+    }
+  }
   const licensePaths = new Set<string>();
   for (const text of distribution.licenseTexts) {
     assertRelativePath(text.path);
@@ -154,6 +162,14 @@ export async function inspectGitRuntime(
     const entryDigest = await fileDigest(layout.entry);
     if (entryDigest !== distribution.binarySha256) {
       throw new Error(`Managed Git executable differs from the locked distribution: ${layout.entry}`);
+    }
+  }
+  if (distribution.lfs) {
+    const client = join(layout.root, distribution.lfs.entry);
+    const metadata = await lstat(client);
+    if (!metadata.isFile() || (metadata.mode & 0o111) === 0 ||
+        (verifyMaterialDigest && await fileDigest(client) !== distribution.lfs.sha256)) {
+      throw new Error(`Invalid managed Git LFS executable: ${client}`);
     }
   }
   const entryMetadata = await lstat(layout.entry);

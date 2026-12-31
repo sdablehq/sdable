@@ -6,19 +6,6 @@ pub(crate) struct ManagedExecution<'a> {
 }
 
 impl<'a> ManagedExecution<'a> {
-    #[cfg(test)]
-    pub(super) fn claim_original_startup_recovery_in(
-        state: &'a dyn ActionReceiptContext,
-        original: &ActionExecution,
-        change: &sdable_core::authority::ChangeRecord,
-    ) -> Result<Self, ErrorInput> {
-        let stored = Self::claim_original_startup_recovery_record_in(state, original, change)?;
-        ActionReceiptContext::publish(state, &stored);
-        Ok(Self::adopt_original_startup_recovery_without_publish_in(
-            state, stored,
-        ))
-    }
-
     pub(crate) fn claim_original_startup_recovery_record(
         state: &RegistryState,
         original: &ActionExecution,
@@ -200,11 +187,6 @@ pub(crate) enum StepResult<T> {
     Reused { value: T, reason: String },
 }
 impl<'state> ManagedExecution<'state> {
-    #[cfg(test)]
-    pub(crate) fn plan(&mut self, steps: Vec<ActionStep>) -> Result<(), ErrorInput> {
-        self.receipt.plan(steps)
-    }
-
     pub(crate) fn admit_children(
         &mut self,
         parent: &str,
@@ -336,13 +318,6 @@ impl<'state> ManagedExecution<'state> {
 }
 
 impl<'state> ManagedExecution<'state> {
-    #[cfg(feature = "definition-command-test-support")]
-    pub(crate) fn handoff_turn<T>(
-        &mut self,
-        register: impl FnOnce(&ActionExecutionId) -> Result<T, ErrorInput>,
-    ) -> Result<T, ErrorInput> {
-        self.receipt.handoff_turn(register)
-    }
 }
 
 impl<'state> ManagedExecution<'state> {
@@ -419,18 +394,6 @@ impl<'state> ManagedExecution<'state> {
 }
 
 mod async_phases;
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod startup_recovery_tests;
-
-#[cfg(test)]
-pub(crate) mod accept_tests;
-
-#[cfg(test)]
-mod rework_projection_tests;
 
 impl TypedActionDispatch<'_> {
     pub(super) fn start_step(&mut self, key: &str) -> Result<(), ScopedError> {

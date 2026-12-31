@@ -7,8 +7,20 @@ pub struct DirectoryIdentity {
 }
 
 impl DirectoryIdentity {
+    /// Both the checkout and its registration must be identifiable before
+    /// starting work that will require a release receipt.
+    pub fn require() -> std::io::Result<()> {
+        if cfg!(unix) {
+            Ok(())
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "workspace directory identity is unsupported",
+            ))
+        }
+    }
     #[cfg(unix)]
-    fn read(metadata: &fs::Metadata) -> std::io::Result<Self> {
+    pub(crate) fn read(metadata: &fs::Metadata) -> std::io::Result<Self> {
         use std::os::unix::fs::MetadataExt;
         Ok(Self {
             device: metadata.dev(),
@@ -16,7 +28,7 @@ impl DirectoryIdentity {
         })
     }
     #[cfg(not(unix))]
-    fn read(_: &fs::Metadata) -> std::io::Result<Self> {
+    pub(crate) fn read(_: &fs::Metadata) -> std::io::Result<Self> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
             "workspace directory identity is unsupported",
@@ -300,7 +312,12 @@ impl Target {
             .map_err(Error::Command)?;
         }
         verifying().map_err(Error::Command)?;
-        self.verify_removed(git)
+        self.verify_removed(git)?;
+        let marker = self.allocation_record();
+        if entry(&marker)?.is_some() {
+            fs::remove_file(marker)?;
+        }
+        Ok(())
     }
 
     pub fn verify_removed<G: Git>(&self, git: &G) -> Result<(), Error<G::Error>> {

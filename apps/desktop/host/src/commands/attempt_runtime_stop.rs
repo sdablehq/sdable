@@ -5,8 +5,6 @@ use crate::control_plane::preview::stopping::close_targets_with_recovery;
 pub(crate) use crate::control_plane::preview::stopping::{
     AttemptStopMode, AttemptStopOutcome, close_attempt_services_admitted,
 };
-#[cfg(test)]
-pub(crate) use crate::control_plane::preview::stopping::{record_stop_outcome, stop_order};
 pub(crate) fn request_stop_for_exit(
     app: tauri::AppHandle,
     project: ProjectId,

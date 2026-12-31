@@ -31,6 +31,17 @@ impl SessionController {
                     turns,
                     bindings,
                 )?;
+                if native_changed && !turns.is_empty() {
+                    self.turn_authority
+                        .apply(
+                            &mut next,
+                            TurnLifecycleCommand::PromptReceipt {
+                                turn_id: turn.clone(),
+                                delivery: sdable_core::session::PromptDelivery::Accepted,
+                            },
+                        )
+                        .map_err(ErrorInput::source)?;
+                }
                 let categories_changed = next
                     .record_part_categories(&turn, provider_session_id, &categories)
                     .map_err(ErrorInput::source)?;
@@ -188,12 +199,3 @@ impl SessionController {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod activity_tests;
-#[cfg(test)]
-mod category_process_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod time_consumer_tests;

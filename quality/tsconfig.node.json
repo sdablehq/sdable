@@ -1,7 +1,6 @@
 {
   "extends": "../tsconfig.node-base.json",
-  "include": ["**/*.ts", "../scripts/**/*.ts"],
-  "exclude": ["cases/**", "fixtures/**", "setup/**", "workbench/src/**", "**/*.test.ts", "**/*.spec.ts"],
+  "include": ["**/*.ts", "../scripts/**/*.ts", "../assets/brand/terrain/export-readme-banner.ts"],
   "references": [
     { "path": "../packages/node-operations" },
     { "path": "../packages/service-runtime" },
