@@ -9,7 +9,10 @@
 .settings-row__copy { min-width: 0; flex: 1; display: grid; gap: var(--space-half); }
 .settings-row .settings-field-label { color: var(--color-text); font-size: var(--font-size-body); font-weight: 500; }
 .settings-row .settings-supporting { color: var(--color-text-muted); font-size: var(--font-size-caption); line-height: 1.4; }
-.settings-row__controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; max-width: 60%; }
+.settings-row__controls { display: flex; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; max-width: 60%; }
+.settings-row__controls:has(button + button), .settings-row__controls:has(.action-group) { max-width: 100%; }
+.settings-row__controls .action-group { flex-wrap: nowrap; }
+.settings-row__controls button { flex-shrink: 0; }
 .settings-group__content > :is(p, footer) { margin: 0; padding: 9px 0; }
 .settings-group__content > footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .settings-group__content > .stage-prompt-card { border: 0; padding: 9px 0; }

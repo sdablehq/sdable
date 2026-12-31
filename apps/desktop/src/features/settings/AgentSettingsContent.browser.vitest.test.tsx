@@ -83,7 +83,7 @@ test("the shared Agent content reads the saved default Agent and model from the 
 test("Observe shares application selection, save and inherited defaults without project credentials", async () => {
   await renderReact(<AgentSettingsContent model={modelFor()} agentActions={{} as Parameters<typeof AgentSettingsContent>[0]["agentActions"]} onOpenRuntimeSettings={() => {}} />);
   await page.getByRole("tab", { name: "Observe 当前 Agent" }).click();
-  await page.getByLabelText("启用独立观察").click();
+  await page.getByLabelText(/^启用独立观察/).click();
   const copy = agentIntentCopy["zh-CN"];
   await expect.element(page.getByRole("checkbox", { name: copy.inherit })).toBeChecked();
   await expect.element(page.getByLabelText("允许主 Agent 在下一轮补漏")).toBeChecked();

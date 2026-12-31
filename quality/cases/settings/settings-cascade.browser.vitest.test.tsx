@@ -1,6 +1,7 @@
 import "../../fixtures/browser/browser-component";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { locales } from "../../../apps/desktop/src/i18n/locales";
 import { flushSync } from "react-dom";
 import { mountFixture } from "./fixtures/settings-cascade/entry";
 import "../../../apps/desktop/src/styles/app.scss";
@@ -259,7 +260,7 @@ test("connected selection cancels without mutation and confirms exactly once", a
   await page.getByRole("button", { name: "App", exact: true }).click();
   await expect
     .element(page.getByRole("dialog", { exact: false }))
-    .toMatchTextContent("conversation history are kept");
+    .toMatchTextContent(locales["en-US"].agentSelectionConfirmTitle);
   await expect
     .element(page.getByRole("button", { name: "CLI", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
@@ -304,7 +305,7 @@ test("running Agent locks configuration choices", async () => {
   await expect
     .element(
       page.getByText(
-        "Stop this Agent’s running task before changing its runtime or authentication.",
+        locales["en-US"].agentSelectionRunning,
         { exact: false },
       ),
     )

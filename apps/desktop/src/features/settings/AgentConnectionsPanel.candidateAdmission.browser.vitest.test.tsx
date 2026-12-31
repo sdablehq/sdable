@@ -97,7 +97,7 @@ for (const [name, invalidate] of unavailable) {
     const originalCandidate = layers.connectorUpdate!.candidate;
     assert.equal(installButton(panel.container).disabled, false);
     invalidate(layers); await panel.rerender(renderPanel(layers));
-    const install = installButton(panel.container), probe = button(panel.container, t.agentConnectionActionRefreshUpdateConnector);
+    const install = installButton(panel.container), probe = button(panel.container, t.agentConnectorActions);
     assert.equal(install.disabled, true); assert.equal(probe.disabled, true);
     install.click(); probe.click();
     const hook = await renderHook(() => {

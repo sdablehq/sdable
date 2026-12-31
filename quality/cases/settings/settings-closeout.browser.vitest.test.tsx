@@ -31,17 +31,13 @@ for (const locale of ["zh-CN", "en-US"] as const) {
       name: t.agentStepInstall,
       exact: true,
     });
+    await candidate.getByTitle(t.agentConnectorVersionDetails).click();
     await expect
       .element(
-        candidate
-          .getByRole("status", { exact: false })
-          .getByText(
-            t.agentConnectorCandidateFound(
-              "@agentclientprotocol/codex-acp",
-              "1.6.0",
-            ),
-            { exact: true },
-          ),
+        candidate.getByText(
+          t.agentConnectorCandidateFound("@agentclientprotocol/codex-acp", "1.6.0"),
+          { exact: true },
+        ),
       )
       .toBeVisible();
     expect(
@@ -132,6 +128,7 @@ test("Settings exposes Host verification facts without source input", async () =
   await expect
     .element(candidate.getByText("verified release notes", { exact: true }))
     .toBeVisible();
+  await candidate.getByTitle(t.agentConnectorVersionDetails).click();
   await expect
     .element(
       candidate.getByText(t.agentConnectorUpstreamUnknown, { exact: true }),

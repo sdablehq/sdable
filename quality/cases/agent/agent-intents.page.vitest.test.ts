@@ -3,6 +3,8 @@ import { browserFixtureConfig, prepareBrowserFixture, type PreparedBrowserFixtur
 import { beforeAll, afterAll, beforeEach } from "vitest";
 import { test, type UiFixtures } from "../../fixtures/browser/ui-test.ts";
 import { expect } from "@playwright/test";
+import { agentIntentCopy } from "../../../apps/desktop/src/i18n/agentIntentCopy";
+const copy = agentIntentCopy["en-US"];
 let server: PreparedBrowserFixture;
 let url: string;
 beforeAll(async () => {
@@ -12,10 +14,10 @@ beforeAll(async () => {
 });
 afterAll(() => server?.close());
 const revision = (value: number) => value.toString(16).padStart(48, "0");
-beforeEach<UiFixtures>(async ({ page }) => { await page.goto(url); await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible(); });
+beforeEach<UiFixtures>(async ({ page }) => { await page.goto(url); await expect(page.getByRole("heading", { name: copy.title })).toBeVisible(); });
 test("Cursor intent rows show the same base models and per-model options", async ({ page }) => {
   await page.goto(`${url}?agent=cursor`);
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   const row = page.locator(".agent-intents__default-row").first();
   const trigger = row.getByRole("button", { name: "Model", exact: true });
   await expect(trigger).toContainText("Grok 4.7 · high");
@@ -235,12 +237,12 @@ test("configured conversational Agents remain selectable while disconnected", as
 });
 test("默认档与五个职责的关系图区分沿用和覆盖，改默认只更新沿用项展示并保留提示词", async ({ page }) => {
   await page.goto(`${url}?agent=cursor`);
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   const branches = page.locator(".agent-intents__branches path");
   await expect(branches).toHaveCount(5);
   await expect(page.locator(".agent-intents__branches path[data-inherit='true']")).toHaveCount(5);
   const anchor = page.locator(".agent-intents__default-anchor");
-  await expect(anchor).toContainText("default");
+  await expect(anchor).toContainText(copy.defaultTitle);
   await expect(anchor).toContainText("Grok 4.7");
   const draftNode = page.locator(".agent-intents__node").filter({ hasText: "Draft" });
   await expect(draftNode).toContainText("Use default");
@@ -283,7 +285,7 @@ test("默认档与五个职责的关系图区分沿用和覆盖，改默认只�
 test("narrow intent diagram reads linearly and keeps keyboard tabs usable", async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto(url);
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   await expect(page.locator(".agent-intents__branches")).toBeHidden();
   await expect(page.locator(".agent-intents__default-anchor")).toBeVisible();
   const tops = await page.locator(".agent-intents__node").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
@@ -300,7 +302,7 @@ test("narrow intent diagram reads linearly and keeps keyboard tabs usable", asyn
 });
 
 test("failed save keeps the draft and names the saved configuration still in effect", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   await page.locator("#intent-prompt-discuss").fill("仍在草稿中的说明");
   await page.evaluate(() => { (window as any).failSave = true; });
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -317,7 +319,7 @@ test("failed save keeps the draft and names the saved configuration still in eff
 });
 
 test("读取失败仅显示读取诊断且不误报保存失败，重试保留草稿", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   await page.locator("#intent-prompt-discuss").fill("仍在草稿中的说明");
   await page.evaluate(() => { (window as any).deferNextRead = true; void (window as any).refresh(); });
   await expect.poll(() => page.evaluate(() => Boolean((window as any).finishRead))).toBe(true);
@@ -332,7 +334,7 @@ test("读取失败仅显示读取诊断且不误报保存失败，重试保留�
 });
 
 test("真实保存失败仍显示当前生效配置，读取恢复后错误不串位", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   await page.locator("#intent-prompt-discuss").fill("保存失败保留");
   await page.evaluate(() => { (window as any).failSave = true; });
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -345,7 +347,7 @@ test("真实保存失败仍显示当前生效配置，读取恢复后错误不�
 
 test("改默认模型保留各意图的协作偏好与提示词", async ({ page }) => {
   await page.goto(`${url}?agent=cursor`);
-  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: copy.title })).toBeVisible();
   const draftNode = page.locator(".agent-intents__node").filter({ hasText: "Draft" });
   await draftNode.click();
   const draftEditor = page.locator("#intent-editor-draft");

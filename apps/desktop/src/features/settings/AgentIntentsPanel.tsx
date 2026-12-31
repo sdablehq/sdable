@@ -6,7 +6,6 @@ import { ObserveOptions } from "./ObserveOptions";
 import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { IconButton } from "../../components/ui/IconButton";
-import { SourceExplanation } from "../../components/ui/SourceExplanation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { DeleteIcon, AddIcon, WarningIcon } from "../../components/ui/icons";
 import { agentIntentCopy } from "../../i18n/agentIntentCopy";
@@ -132,7 +131,7 @@ export function AgentIntentsPanel({ historical, onRepair, state, metadata, local
     {executable && row.agent && (permissionModes.length > 0
       ? <AgentPermissionSelection value={row.managedExecutionPermission} supportedModes={permissionModes} label={t.agentPermissionMode} requestApprovalLabel={t.agentPermissionRequestApproval} approveForMeLabel={t.agentPermissionApproveForMe} fullAccessLabel={t.agentPermissionFullAccess} disabled={state.saving} onChange={value => update(editSelection(row, { managedExecutionPermission: value }, row.runtimeFingerprint))} />
       : <p role="status">{copy.managedExecutionPermissionUnavailable}</p>)}
-    {status?.state === "unavailable" && <><span className="intent-selection__warning" title={copy.unavailable} role="img" aria-label={copy.unavailable}><WarningIcon size={16} /></span><SourceExplanation text={status.reason} locale={locale} /></>}
+    {status?.state === "unavailable" && <span className="intent-selection__warning" title={copy.unavailable} role="img" aria-label={copy.unavailable}><WarningIcon size={16} /></span>}
     {status && (status.state === "unknown" || status.state === "checking") && <small role="status">{status.state === "checking" ? copy.checking : copy.unknown}</small>}
   </div>;
   };
@@ -159,7 +158,6 @@ export function AgentIntentsPanel({ historical, onRepair, state, metadata, local
     </div>
     <div className="agent-intents__subagent-preference">
       <label htmlFor="subagent-model-preference">{copy.subagentPreference}</label>
-      <p>{copy.subagentPreferenceDescription}</p>
       <input id="subagent-model-preference" type="range" min="0" max="2" step="1" list="subagent-model-preference-marks" value={subagentPreferences.indexOf(draft.subagentModelPreference)} disabled={state.saving} onChange={(event) => { const preference = subagentPreferences[Number(event.target.value)]; if (preference !== undefined) change({ ...draft, subagentModelPreference: preference }); }} aria-valuetext={copy.subagentPreferenceOptions[draft.subagentModelPreference]} />
       <datalist id="subagent-model-preference-marks"><option value="0" /><option value="1" /><option value="2" /></datalist>
       <div className="agent-intents__subagent-labels">{(["cost", "balanced", "capability"] as const).map((value) => <span key={value}>{copy.subagentPreferenceOptions[value]}</span>)}</div>
@@ -207,7 +205,6 @@ export function AgentIntentsPanel({ historical, onRepair, state, metadata, local
             }} />}
           {(intent !== "observe" || draft.observation.independent) && <>
           {selected === intent && resolution && <div className="agent-intents__resolution" aria-live="polite">
-            <span>{copy.savedChoice} · {explicit ? copy.custom : copy.inherit}</span>
             {!current
               ? <strong>{pendingLabel}</strong>
               : <>
@@ -227,7 +224,7 @@ export function AgentIntentsPanel({ historical, onRepair, state, metadata, local
           <label className="agent-intents__inherit"><input type="checkbox" checked={!draft.nodes[intent].selection} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: event.target.checked ? null : blank() } } })} />{copy.inherit}</label>
           {draft.nodes[intent].selection && rowControl(draft.nodes[intent].selection!, next => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: next } } }), executableIntent(intent), draft.nodes[intent].selection?.saved ? projection?.intentStatuses[intent] : undefined)}
           {intent === "observe" && observeUnavailable && <p className="agent-intents__notice" role="status">
-            {locale === "zh-CN" ? "请选择已连接、支持请求批准的 Agent。独立观察不会使用完全访问权限。" : "Choose a connected agent that supports approval requests. Observe never runs with full access."}
+            {locale === "zh-CN" ? "无可用的请求批准连接" : "No available connection with approval requests"}
           </p>}
           {allowsSubagents(intent) && <label><input type="checkbox" checked={draft.nodes[intent].preferSubagents} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], preferSubagents: event.target.checked } } })} />{copy.preferSubagents}</label>}
           {intent === "execute" && <fieldset className="agent-intents__worker-continuation"><legend>{copy.workerContinuation}</legend>

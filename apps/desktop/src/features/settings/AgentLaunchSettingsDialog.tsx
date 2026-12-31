@@ -76,12 +76,10 @@ export function AgentLaunchSettingsDialog({ adapter, name, configuration, projec
       <DialogBody>
         {failure != null && <ErrorProjection error={failure} title={t.errorTitle} fallback={t.unknownError} compact />}
         {conflict && <p role="alert">{t.customAgentConflict}</p>}
-        {confirm ? <p>{t.agentSelectionConfirmDescription}</p> : <div className="custom-agents-dialog__editor" inert={busy || undefined}>
+        {confirm ? <p>{t.agentSelectionConfirmTitle}</p> : <div className="custom-agents-dialog__editor" inert={busy || undefined}>
           <label className="agent-launch-switch"><input type="checkbox" checked={!draft.disabled}
             onChange={event => setDraft({ ...draft, disabled: !event.target.checked })} />{t.agentEnabled}</label>
           {cli && <>
-            <p className="custom-agents-dialog__hint">{t.agentCliHint}</p>
-            {adapter === "codex" && <p className="custom-agents-dialog__hint">{t.agentCliScope}</p>}
             <label>{t.customAgentProgram}<input value={draft.program ?? ""} onChange={event => setDraft({ ...draft, program: event.target.value || null })} /></label>
             <label>{args.json ? t.customAgentArgsJson : t.customAgentArgs}
               <textarea rows={2} value={args.text} onChange={event => setArgs({ ...args, text: event.target.value })} /></label>
@@ -90,8 +88,7 @@ export function AgentLaunchSettingsDialog({ adapter, name, configuration, projec
             <label>{environment.json ? t.customAgentEnvJson : t.customAgentEnv}
               <textarea rows={2} value={environment.text} onChange={event => setEnvironment({ ...environment, text: event.target.value })} /></label>
             <label>{t.agentProfile} · {adapter === "codex" ? "CODEX_HOME" : adapter === "claude" ? "CLAUDE_CONFIG_DIR" : "XDG_DATA_HOME"}
-              <textarea rows={2} value={accounts} onChange={event => setAccounts(event.target.value)} /></label>
-            <p className="custom-agents-dialog__hint">{t.agentProfileHint}</p>
+              <textarea rows={2} placeholder={t.agentProfileFormat} value={accounts} onChange={event => setAccounts(event.target.value)} /></label>
             <label>{t.agentProfile}
               <select value={draft.selectedProfile ?? ""} onChange={event => setDraft({ ...draft, selectedProfile: event.target.value || null })}>
                 <option value="">{t.agentProfileDefault}</option>

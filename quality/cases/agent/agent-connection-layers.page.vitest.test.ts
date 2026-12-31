@@ -2,8 +2,12 @@ import { mergeConfig } from "vite";
 import { browserFixtureConfig, prepareBrowserFixture, type PreparedBrowserFixture } from "../../config/browser-fixture.ts";
 import { beforeAll, afterAll } from "vitest";
 import { test } from "../../fixtures/browser/ui-test.ts";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { locales } from "../../../apps/desktop/src/i18n/locales";
+async function checkForUpdates(page: Page, t: typeof locales["en-US"] | typeof locales["zh-CN"]) {
+  await page.getByRole("button", { name: t.agentConnectorActions, exact: true }).click();
+  await page.getByRole("menuitem", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+}
 let server: PreparedBrowserFixture;
 let url: string;
 beforeAll(async () => {
@@ -26,7 +30,7 @@ for (const { state, guide, action, callback } of [
     await lifecycle.click();
     expect(await page.evaluate(key => (window as any)[key], callback)).toEqual(["codex"]);
     await page.evaluate(() => (window as any).finishHostCheck());
-    await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+    await checkForUpdates(page, t);
     await expect(lifecycle).toBeEnabled();
     await lifecycle.click();
     expect(await page.evaluate(key => (window as any)[key], callback)).toEqual(["codex", "codex"]);
@@ -52,7 +56,7 @@ test("Host target survives switching Agent and closing/reopening Settings withou
   const t=locales["en-US"];
   await page.goto(`${url}?locale=en-US&state=source-isolation`);
   await expect(page.locator('input[type="url"]')).toHaveCount(0);
-  await page.getByRole("button",{name:t.agentConnectionActionRefreshUpdateConnector,exact:true}).click();
+  await checkForUpdates(page, t);
   await expect(page.getByRole("button",{name:t.agentConnectorInstallCandidate("1.12.0"),exact:true})).toBeEnabled();
   await expect(page.getByText("verified release notes",{exact:true})).toBeVisible();
   await page.locator(".agent-console__tabs").getByRole("button",{name:"Claude Code",exact:true}).click();
@@ -158,7 +162,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await expect(page.locator(".agent-connection-actions__status--ready")).toContainText(t.agentReady);
     await expect(component).toContainText("v1.10.0");
     await expect(component.getByRole("button", { name: t.agentConnectionActionUpdateConnector, exact: true })).toHaveCount(0);
-    await component.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+    await checkForUpdates(page, t);
     await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
     expect(await page.evaluate(() => (window as any).calls.some((call: any) => call.command === "install_agent_connector"))).toBe(false);
     await expect(summary.getByRole("button", { name: t.agentConnectionActionUpdateConnector, exact: true })).toHaveCount(0);
@@ -175,7 +179,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await expect(summary.getByRole("button", { name: t.agentConnectionActionConnect, exact: true })).toBeEnabled();
     await expect(component).toContainText("v1.10.0");
     await expect(component.getByRole("button", { name: t.agentConnectionActionUpdateConnector, exact: true })).toHaveCount(0);
-    await component.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+    await checkForUpdates(page, t);
     await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
     expect(await page.evaluate(() => (window as any).calls.some((call: any) => call.command === "install_agent_connector"))).toBe(false);
     await expect(summary.getByRole("button", { name: t.agentConnectionActionUpdateConnector, exact: true })).toHaveCount(0);
@@ -202,20 +206,21 @@ test("installation and late failure remain with their Agent across tab changes",
 });
 test("checking with no update or failure never installs and retry remains available", async ({ page }) => {
   await page.goto(`${url}?state=update`);
-  const check = page.getByRole("button", { name: locales["zh-CN"].agentConnectionActionRefreshUpdateConnector, exact: true });
+  const t = locales["zh-CN"];
+  const check = page.getByRole("button", { name: t.agentConnectorActions, exact: true });
   await page.evaluate(() => { (window as any).failCheck = true; });
-  await check.click();
+  await checkForUpdates(page, t);
   await expect(page.locator(".error-notification")).toContainText("fixture check failed");
   await expect(check).toBeEnabled();
   await page.evaluate(() => { (window as any).failCheck = false; (window as any).noUpdate = true; });
-  await check.click();
+  await checkForUpdates(page, t);
   await expect(page.locator(".agent-connection-summary")).toContainText(locales["zh-CN"].agentConnectorCandidateMissing);
   expect(await page.evaluate(() => (window as any).calls.some((call: any) => call.command === "install_agent_connector"))).toBe(false);
 });
 test("confirmed upgrade failure ends progress and can be retried", async ({ page }) => {
   await page.goto(`${url}?state=update`);
   const t = locales["zh-CN"];
-  await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+  await checkForUpdates(page, t);
   await page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true }).click();
   await page.evaluate(() => (window as any).finishInstall(true));
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toHaveCount(0);
@@ -223,23 +228,23 @@ test("confirmed upgrade failure ends progress and can be retried", async ({ page
   await expect(notice).toContainText("fixture installation failed");
   await notice.getByRole("button", { name: "关闭错误提示" }).click();
   await expect(notice).toHaveCount(0);
-  await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+  await checkForUpdates(page, t);
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
 });
 test("a later catalog basis requires a new explicit check", async ({ page }) => {
   await page.goto(`${url}?state=update`);
   const t = locales["zh-CN"];
-  await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+  await checkForUpdates(page, t);
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
   await page.evaluate(() => (window as any).changeCatalog());
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+  await checkForUpdates(page, t);
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
 });
 test("confirmed upgrade success settles the Agent operation", async ({ page }) => {
   await page.goto(`${url}?state=update`);
   const t = locales["zh-CN"];
-  await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
+  await checkForUpdates(page, t);
   await page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true }).click();
   await page.evaluate(() => (window as any).finishInstall(false));
   await expect(page.locator(".agent-connection-summary")).toContainText(t.agentStepChecking);

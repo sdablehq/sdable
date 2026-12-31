@@ -122,7 +122,6 @@ export function CustomAgentsDialog({ projectId, configuration, connected = [], t
         <DialogCloseButton label={t.close} onClick={onClose} disabled={busy} />
       </header>
       <DialogBody>
-        <p className="custom-agents-dialog__hint">{t.customAgentHint}</p>
         {failure && <ErrorProjection {...failure} title={t.errorTitle} fallback={t.unknownError} compact />}
         {conflict && <p role="status">{t.customAgentConflict}</p>}
         {customAgents.length === 0
@@ -138,7 +137,7 @@ export function CustomAgentsDialog({ projectId, configuration, connected = [], t
             </li>)}
           </ul>}
         {pending ? <div className="custom-agents-dialog__editor">
-          <p>{t.agentSelectionConfirmDescription}</p>
+          <p>{t.agentSelectionConfirmTitle}</p>
           <EditDecisionGroup confirmLabel={t.agentSelectionConfirm} cancelLabel={t.cancel} busy={busy} confirmDisabled={false}
             onConfirm={() => void save(pending, true)} onCancel={() => setPending(null)} />
         </div> : draft === null

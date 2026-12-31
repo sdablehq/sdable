@@ -274,7 +274,7 @@ test("同页唯一认证组完成登录、刷新、切换、取消、保存、�
   assert.equal(root.querySelectorAll("[role=radiogroup]").length, 1);
 });
 
-test("CLI 已连接时单独刷新 App，宽窄窗来源等宽、图标名称与检测结果可辨、详情在下方", async () => {
+test("CLI 已连接时单独刷新 App，宽窄窗来源等宽、图标名称与检测结果可辨、正常时隐藏诊断", async () => {
   const layers = agentConnectionLayersFixture({ adapter: "codex", nextAction: "none", runtimeSelection: "codex-cli",
     availability: { state: "available", detail: null, repair: null, options: codex.runtimeOptions.map(option => ({
       ...option, available: true, version: "1.0." + "9".repeat(64), detail: "path/" + "x".repeat(80) })) } });
@@ -326,11 +326,8 @@ test("CLI 已连接时单独刷新 App，宽窄窗来源等宽、图标名称与
     const icon = refresh.getBoundingClientRect();
     assert.isAbove(icon.left, right.left + right.width / 2);
     assert.isAbove(icon.bottom, right.top + right.height / 2);
-    const details = root.querySelector<HTMLElement>(".agent-connection-table__value .agent-runtime-details")!;
-    assert.ok(details);
-    if (!details.hasAttribute("open")) await userEvent.click(details.querySelector("summary")!);
-    assert.isAtLeast(details.getBoundingClientRect().top, right.bottom);
-    assert.isAtMost(details.getBoundingClientRect().right, scroll.getBoundingClientRect().left + scroll.scrollWidth - scroll.scrollLeft);
+    assert.isNull(root.querySelector(".agent-runtime-details"));
+    assert.equal(app.title, layers.availability.options[1]!.version);
   }
   await userEvent.click(app);
   assert.isEmpty(switchApp.mock.calls);
