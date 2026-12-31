@@ -228,9 +228,11 @@ impl SessionStoreGuard {
     pub fn persist(&mut self, next: SessionStore) -> Result<(), ErrorInput> {
         self.persist_delta(next, false)
     }
-    pub(super) fn history_gap(&self, session: &SessionId) -> Result<bool, ErrorInput> {
+    pub(super) fn history_boundary(
+        &self,
+        session: &SessionId,
+    ) -> Result<sdable_core::session::HistoryWindow, ErrorInput> {
         SessionStore::read_history_window(&self.entry.path, &self.project, session, None, 0)
-            .map(|window| window.gap)
             .map_err(owner_read_failure)
     }
     pub(crate) fn mark_read(

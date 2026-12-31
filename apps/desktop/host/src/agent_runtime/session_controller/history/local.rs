@@ -270,20 +270,29 @@ impl SessionController {
         if state.turn_active && !state.messages.is_empty() {
             return Ok(());
         }
-        let generation = state.generation + 1;
-        *state = HistoryState {
-            generation,
-            turn_active: state.turn_active,
-            matched_input_turn_ids: matched,
-            attempted: true,
-            status: crate::AgentHistoryStatus::Loaded,
-            last_used: Some(Instant::now()),
-            ..HistoryState::default()
-        };
-        install(&mut state, window, true);
+        reopen(&mut state, window, matched, None);
         cache.changed.notify_all();
         Ok(())
     }
+}
+
+pub(super) fn reopen(
+    state: &mut HistoryState,
+    window: HistoryWindow,
+    matched: BTreeSet<String>,
+    after_local: Option<String>,
+) {
+    *state = HistoryState {
+        generation: state.generation + 1,
+        turn_active: state.turn_active,
+        matched_input_turn_ids: matched,
+        after_local,
+        attempted: true,
+        status: crate::AgentHistoryStatus::Loaded,
+        last_used: Some(Instant::now()),
+        ..HistoryState::default()
+    };
+    install(state, window, true);
 }
 
 #[cfg(test)]

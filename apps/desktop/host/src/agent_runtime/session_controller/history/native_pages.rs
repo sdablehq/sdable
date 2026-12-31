@@ -121,10 +121,11 @@ impl HistoryCache {
             if super::page::is_local_cursor(&state, cursor) {
                 return Ok(None);
             }
-            if !state
-                .native_windows
-                .values()
-                .any(|window| window.next_cursor.as_deref() == Some(cursor))
+            if state.after_local.as_deref() != Some(cursor)
+                && !state
+                    .native_windows
+                    .values()
+                    .any(|window| window.next_cursor.as_deref() == Some(cursor))
             {
                 return Err(
                     "Native history cursor has no observed page boundary in this Session".into(),
@@ -289,22 +290,38 @@ impl HistoryCache {
         gap: bool,
     ) {
         let request_key = request_key(&page.request);
-        let mut ids = projected
-            .messages
-            .iter()
-            .map(|event| event.event_id.clone())
-            .collect::<Vec<_>>();
+        let continuation = page.request.scope == AgentNativeHistoryScope::Messages
+            && page.request.cursor.is_some()
+            && state.after_local == page.request.cursor;
+        let mut ids = Vec::with_capacity(projected.messages.len());
+        let mut pending = Vec::<SessionEvent>::new();
         let mut insertion = if page.request.cursor.is_some() || state.native_windows.is_empty() {
             0
         } else {
             state.messages.len()
         };
         for event in projected.messages {
-            if let Some(index) = state
+            if let Some(mut index) = state
                 .messages
                 .iter()
                 .position(|prior| prior.event_id == event.event_id)
             {
+                if !pending.is_empty() {
+                    // Core inserts each missing run immediately before its right anchor.
+                    // Include the unchanged left neighbour so the reader can distinguish
+                    // a middle insertion from a shift of the entire observed prefix.
+                    if index > 0 {
+                        let left = &state.messages[index - 1].event_id;
+                        if ids.last() != Some(left) {
+                            ids.push(left.clone());
+                        }
+                    }
+                    let count = pending.len();
+                    ids.extend(pending.iter().map(|item| item.event_id.clone()));
+                    Arc::make_mut(&mut state.messages).splice(index..index, pending.drain(..));
+                    index += count;
+                }
+                ids.push(event.event_id.clone());
                 if page.request.scope == AgentNativeHistoryScope::Messages
                     && state.local_ids.contains(&event.event_id)
                 {
@@ -313,10 +330,18 @@ impl HistoryCache {
                 }
                 Arc::make_mut(&mut state.messages)[index] = event;
                 insertion = index + 1;
+            } else if continuation {
+                pending.push(event);
             } else {
+                ids.push(event.event_id.clone());
                 Arc::make_mut(&mut state.messages).insert(insertion, event);
                 insertion += 1;
             }
+        }
+        if !pending.is_empty() {
+            // A trailing run follows its last anchor, or precedes all known records.
+            ids.extend(pending.iter().map(|item| item.event_id.clone()));
+            Arc::make_mut(&mut state.messages).splice(insertion..insertion, pending);
         }
         for (id, boundary) in projected.steering_boundaries {
             state.unverified_input_position_ids.remove(&id);
@@ -344,6 +369,12 @@ impl HistoryCache {
         }
         for id in &ids {
             *state.message_revisions.entry(id.clone()).or_default() += 1;
+        }
+        if page.request.scope == AgentNativeHistoryScope::Messages
+            && state.after_local.is_some()
+            && (page.request.cursor.is_none() || state.after_local == page.request.cursor)
+        {
+            state.after_local = page.next_cursor.clone();
         }
         state.native_windows.insert(
             request_key.clone(),

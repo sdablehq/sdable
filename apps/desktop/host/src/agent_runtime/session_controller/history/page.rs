@@ -61,11 +61,16 @@ impl HistoryCache {
             state.earlier + state.messages.len()
         };
         let start = end.saturating_sub(limit);
+        let next = if start > 0 {
+            Some(format!("{}:{start}", state.generation))
+        } else {
+            state.after_local.clone()
+        };
         let page = bounded_page(
             &state,
             &(start.saturating_sub(state.earlier)..end - state.earlier).collect::<Vec<_>>(),
-            (start > 0).then(|| format!("{}:{start}", state.generation)),
-            start > 0,
+            next.clone(),
+            next.is_some(),
         );
         Ok((page, Arc::clone(&state.messages)))
     }

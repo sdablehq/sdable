@@ -25,6 +25,8 @@ impl SessionHistory {
 struct HistoryState {
     local_checked: bool,
     earlier: usize,
+    // A recovered native page can still have a continuation beyond the local prefix.
+    after_local: Option<String>,
     local_ids: BTreeSet<String>,
     checkpoint: Option<(String, Instant, usize)>,
     provider_session_id: Option<String>,
@@ -54,6 +56,7 @@ impl Default for HistoryState {
         Self {
             local_checked: false,
             earlier: 0,
+            after_local: None,
             local_ids: BTreeSet::new(),
             checkpoint: None,
             provider_session_id: None,
@@ -197,6 +200,7 @@ impl HistoryCache {
         {
             Arc::make_mut(&mut state.messages).clear();
             state.earlier = 0;
+            state.after_local = None;
             state.local_ids.clear();
             state.local_checked = false;
             state.message_revisions.clear();
@@ -683,6 +687,7 @@ impl HistoryCache {
             .collect();
         state.part_revisions.clear();
         state.native_windows.clear();
+        state.after_local = None;
         state.native_failures.clear();
         state.native_loading.clear();
         state.loading = false;

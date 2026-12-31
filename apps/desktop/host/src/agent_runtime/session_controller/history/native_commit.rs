@@ -43,9 +43,25 @@ impl SessionController {
                     store.persist(next)?;
                 }
                 // A complete Provider page need not resolve every local anchor.
-                let gap = recovering && store.history_gap(&id)?;
-                page.messages.clear();
-                HistoryCache::install_native_page_locked(&mut state, page, projected, gap);
+                let boundary = recovering
+                    .then(|| store.history_boundary(&id))
+                    .transpose()?;
+                let gap = boundary.as_ref().is_some_and(|window| window.gap);
+                if let Some(window) =
+                    boundary.filter(|_| page.request.cursor.is_none() && state.earlier > 0)
+                {
+                    // Inserting recovered events may have shifted every unread local position.
+                    // Restart the local window before handing the reader the native cursor.
+                    local::reopen(
+                        &mut state,
+                        window,
+                        projected.matched_input_turn_ids,
+                        page.next_cursor,
+                    );
+                } else {
+                    page.messages.clear();
+                    HistoryCache::install_native_page_locked(&mut state, page, projected, gap);
+                }
                 cache.changed.notify_all();
                 drop(state);
                 Ok((changed, previous, store.clone()))
