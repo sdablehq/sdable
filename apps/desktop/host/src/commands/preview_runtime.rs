@@ -308,13 +308,13 @@ pub async fn install_preview_bundle(
     bundle_id: String,
 ) -> Result<PreviewBundleStatusWithUsage, crate::response::CommandError> {
     crate::command_error_scope!("install_preview_bundle", async {
-        let providers = state.preview_providers.clone();
+        let bundles = state.preview_providers.bundles().for_delivery(&state.app_handle)?;
         let node = super::execution_readiness::read_runtime_for_state_async(&state)
             .await?
             .node;
         let id = crate::preview_bundle::PreviewBundleId::parse(&bundle_id)?;
         let occupied = crate::control_plane::preview::occupied_bundle_ids(&state)?;
-        let status = providers.bundles().install(id, &node).await?;
+        let status = bundles.install(id, &node).await?;
         Ok(one_bundle_with_usage(status, &occupied))
     })
 }
@@ -325,14 +325,14 @@ pub async fn upgrade_preview_bundle(
     bundle_id: String,
 ) -> Result<PreviewBundleStatusWithUsage, crate::response::CommandError> {
     crate::command_error_scope!("upgrade_preview_bundle", async {
-        let providers = state.preview_providers.clone();
+        let bundles = state.preview_providers.bundles().for_delivery(&state.app_handle)?;
         let node = super::execution_readiness::read_runtime_for_state_async(&state)
             .await?
             .node;
         let id = crate::preview_bundle::PreviewBundleId::parse(&bundle_id)?;
         let occupied = crate::control_plane::preview::occupied_bundle_ids(&state)?;
         let app = state.app_handle.clone();
-        let status = providers.bundles().upgrade(id, &node, |id| {
+        let status = bundles.upgrade(id, &node, |id| {
                 let current = crate::control_plane::preview::occupied_bundle_ids(
                     &app.state::<RegistryState>(),
                 )?;
@@ -351,11 +351,11 @@ pub async fn uninstall_preview_bundle(
     bundle_id: String,
 ) -> Result<PreviewBundleStatusWithUsage, crate::response::CommandError> {
     crate::command_error_scope!("uninstall_preview_bundle", async {
-        let providers = state.preview_providers.clone();
+        let bundles = state.preview_providers.bundles().for_delivery(&state.app_handle)?;
         let node = sdable_core::node_runtime::unchecked_node_status(None);
         let id = crate::preview_bundle::PreviewBundleId::parse(&bundle_id)?;
         let app = state.app_handle.clone();
-        let status = providers.bundles().uninstall(id, &node, |id| {
+        let status = bundles.uninstall(id, &node, |id| {
                 let occupied = crate::control_plane::preview::occupied_bundle_ids(
                     &app.state::<RegistryState>(),
                 )?;
@@ -377,10 +377,10 @@ pub async fn retry_preview_bundle_cleanup(
     bundle_id: String,
 ) -> Result<PreviewBundleStatusWithUsage, crate::response::CommandError> {
     crate::command_error_scope!("retry_preview_bundle_cleanup", async {
-        let providers = state.preview_providers.clone();
+        let bundles = state.preview_providers.bundles().for_delivery(&state.app_handle)?;
         let node = sdable_core::node_runtime::unchecked_node_status(None);
         let id = crate::preview_bundle::PreviewBundleId::parse(&bundle_id)?;
-        let status = providers.bundles().retry_cleanup(id, &node).await?;
+        let status = bundles.retry_cleanup(id, &node).await?;
         let occupied = crate::control_plane::preview::occupied_bundle_ids(&state)?;
         Ok(one_bundle_with_usage(status, &occupied))
     })

@@ -205,6 +205,13 @@ impl PreviewBundleRegistry {
         registry
     }
 
+    pub(crate) fn for_delivery(&self, app: &tauri::AppHandle) -> Result<Self, ErrorInput> {
+        Ok(Self {
+            delivery_tasks: Some(crate::managed_component_delivery::DeliveryTasks::for_app(app)?),
+            ..self.clone()
+        })
+    }
+
     pub(crate) fn installation_root(&self) -> &Path {
         &self.root
     }
