@@ -20,17 +20,6 @@ impl Operation {
 }
 
 impl GitSession {
-    #[cfg(test)]
-    pub(crate) fn historical_accept_message(
-        &self,
-        path: &Path,
-        commit: &str,
-    ) -> Result<String, GitMaterialError> {
-        self.read()
-            .commit_message(path, commit)
-            .map_err(GitMaterialError::classified)
-    }
-
     pub(crate) fn prepare_accept_commit_effect(
         &self,
         path: &Path,
@@ -143,6 +132,22 @@ impl GitSession {
             .map_err(GitMaterialError::classified)
     }
 
+    pub(crate) fn verify_commit_parent(
+        &self,
+        repository: &Path,
+        commit: &str,
+        parent: &str,
+    ) -> Result<(), GitMaterialError> {
+        plumbing::verify_lineage(
+            &self.read(),
+            repository,
+            commit,
+            None,
+            commit_parent(parent).as_slice(),
+        )
+        .map_err(GitMaterialError::classified)
+    }
+
     pub(crate) fn verify_accept_commit(
         &self,
         repository: &Path,
@@ -228,44 +233,6 @@ impl GitSession {
             })
     }
 
-    #[cfg(test)]
-    pub(crate) fn allocate_worktree_at_commit(
-        &self,
-        source_path: &Path,
-        workspace_id: &str,
-        execution_commit: &str,
-        unborn_ref: Option<&str>,
-    ) -> Result<ManagedWorktree, GitMaterialError> {
-        self.with_operation("allocate_worktree_at_commit")
-            .with_write(source_path, |operation| {
-                operation.allocate_worktree_at_commit(
-                    source_path,
-                    workspace_id,
-                    execution_commit,
-                    unborn_ref,
-                )
-            })
-    }
-
-    #[cfg(test)]
-    pub(crate) fn allocate_ephemeral_worktree(
-        &self,
-        source_path: &Path,
-        workspace_id: &str,
-        execution_commit: &str,
-        unborn_ref: Option<&str>,
-    ) -> Result<ManagedWorktree, GitMaterialError> {
-        self.with_operation("allocate_ephemeral_worktree")
-            .with_write(source_path, |operation| {
-                operation.allocate_ephemeral_worktree(
-                    source_path,
-                    workspace_id,
-                    execution_commit,
-                    unborn_ref,
-                )
-            })
-    }
-
     pub(crate) fn allocate_ephemeral_worktree_with_basis(
         &self,
         source: &Path,
@@ -329,6 +296,17 @@ impl GitSession {
             .map_err(GitMaterialError::classified)
     }
 
+    pub(crate) fn local_branch_head(
+        &self,
+        source: &Path,
+        reference: &str,
+    ) -> Result<String, GitMaterialError> {
+        self.read()
+            .branch_head(source, reference)
+            .map_err(GitMaterialError::classified)?
+            .ok_or_else(|| GitMaterialError::ReadFailed(format!("Missing branch {reference}")))
+    }
+
     pub(crate) fn branch_refs(&self, source_path: &Path) -> Result<Vec<String>, GitMaterialError> {
         self.read()
             .branch_refs(source_path)
@@ -341,16 +319,6 @@ impl GitSession {
     ) -> Result<GitObservation, GitMaterialError> {
         self.read()
             .observe_settled_checkout(source_path)
-            .map_err(GitMaterialError::classified)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn observe_worktree_operation(
-        &self,
-        path: &Path,
-    ) -> Result<GitWorktreeOperation, GitMaterialError> {
-        self.read()
-            .observe_worktree_operation(path)
             .map_err(GitMaterialError::classified)
     }
 

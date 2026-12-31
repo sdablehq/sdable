@@ -174,6 +174,3 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
     transfer::remove_durable(&pointer_path)?;
     Ok(transfer::remove_durable(&receipt_path)?)
 }
-
-#[cfg(test)]
-mod tests;

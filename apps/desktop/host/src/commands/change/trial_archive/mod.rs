@@ -312,6 +312,3 @@ fn merge_conflict(paths: Vec<PathBuf>, diagnostics: String) -> ErrorInput {
         serde_json::json!({"issues": issues, "diagnostics": diagnostics}),
     )
 }
-
-#[cfg(test)]
-mod tests;

@@ -12,8 +12,23 @@ const REDACTED: &str = "[redacted by Sdable]";
 const IMAGE_ATTACHMENT: &str = "[image attachment omitted from transcript text]";
 
 fn sensitive_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase().replace('-', "_");
+    if [
+        "_api_key",
+        "_apikey",
+        "_access_token",
+        "_refresh_token",
+        "_client_secret",
+        "_private_key",
+        "_password",
+    ]
+    .iter()
+    .any(|suffix| lower.ends_with(suffix))
+    {
+        return true;
+    }
     matches!(
-        key.to_ascii_lowercase().replace(['-', '_'], "").as_str(),
+        lower.replace('_', "").as_str(),
         "authorization"
             | "apikey"
             | "accesstoken"
@@ -281,6 +296,3 @@ pub fn enforce_turn_tool_budget(parts: &mut [SessionMessagePart]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

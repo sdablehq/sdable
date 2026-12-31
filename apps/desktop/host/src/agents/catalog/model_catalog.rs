@@ -53,33 +53,6 @@ impl ModelDiscoveryBudget {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn discover_models_blocking(
-    adapter: &str,
-    executable: &Path,
-    node: &Path,
-) -> Result<Vec<AgentModelOption>, ErrorInput> {
-    discover_models_with_budget(
-        adapter,
-        executable,
-        Some(node),
-        ModelDiscoveryBudget::default(),
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn discover_models_with_budget(
-    adapter: &str,
-    executable: &Path,
-    node: Option<&Path>,
-    budget: ModelDiscoveryBudget,
-) -> Result<Vec<AgentModelOption>, ErrorInput> {
-    chat_adapter(adapter)
-        .ok_or_else(|| format!("{adapter} has no standalone model query"))
-        .map_err(sdable_core::error::ErrorInput::message)?
-        .list_models_blocking(executable, node, budget)
-}
-
 pub(crate) fn discover_models_with_metadata(
     adapter: &str,
     executable: &Path,
@@ -98,18 +71,41 @@ pub(in crate::agents) fn list_codex_models_blocking(
     node: Option<&Path>,
     budget: ModelDiscoveryBudget,
 ) -> Result<Vec<AgentModelOption>, ErrorInput> {
+    list_codex_models_for_auth(executable, node, budget, None)
+}
+
+pub(crate) fn list_codex_models_for_auth(
+    executable: &Path,
+    node: Option<&Path>,
+    budget: ModelDiscoveryBudget,
+    api_key: Option<&str>,
+) -> Result<Vec<AgentModelOption>, ErrorInput> {
     let initialize = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"sdable\",\"version\":\"0.1.0\"},\"capabilities\":{\"experimentalApi\":true}}}\n";
     let after_initialize = concat!(
         "{\"method\":\"initialized\"}\n",
         "{\"id\":2,\"method\":\"model/list\",\"params\":{\"includeHidden\":false,\"limit\":100}}\n"
     );
-    let text = run_initialized_json_rpc_probe_blocking(
-        executable,
-        &["app-server", "--stdio"],
+    budget.remaining("initialize")?;
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(["app-server", "--stdio"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .env_remove("CODEX_API_KEY")
+        .env_remove("DEFAULT_AUTH_REQUEST");
+    if let Some(key) = api_key {
+        command.env("CODEX_API_KEY", key);
+    }
+    if let Some(node) = node {
+        sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
+            .map_err(ErrorInput::message)?;
+    }
+    let text = super::super::adapter_process::run_initialized_json_rpc_command_probe_blocking(
+        command,
         initialize,
         after_initialize,
         2,
-        node,
         budget,
     )?;
     let response = text
@@ -241,6 +237,3 @@ pub(in crate::agents) fn list_claude_models() -> Vec<AgentModelOption> {
         supported_service_tiers: Vec::new(),
     }]
 }
-
-#[cfg(test)]
-mod tests;

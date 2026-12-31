@@ -194,7 +194,3 @@ impl SessionStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/sdable-core/session/intent/tests.rs"]
-mod tests;

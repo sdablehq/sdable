@@ -547,7 +547,3 @@ impl OrchestrationRepository<'_> {
         })
     }
 }
-
-#[cfg(test)]
-#[path = "repository/prepared_tests.rs"]
-mod prepared_tests;

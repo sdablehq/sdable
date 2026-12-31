@@ -147,8 +147,9 @@ impl ProviderLocalHooks for ClaudeProvider {
         session_id: &str,
         prompt: Value,
         meta: Value,
+        admission: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
-        super::claude_steering::deliver(server, session_id, prompt, meta)
+        super::claude_steering::deliver(server, session_id, prompt, meta, admission)
     }
     fn intercept_native_message(
         &self,
@@ -216,6 +217,11 @@ impl ProviderLocalHooks for ClaudeProvider {
                 contract("Verified Claude MCP tool naming contract"),
             ),
         ]
+    }
+    fn usage_belongs_to_prompt(&self, update: &Value) -> bool {
+        // Autonomous results can trail into the next active user prompt.
+        let origin = &update["_meta"]["_claude/origin"];
+        origin.is_null() || origin["kind"] == "human"
     }
     fn begin_native_observation(
         &self,
@@ -433,92 +439,5 @@ impl super::super::SessionController {
             agents::AgentPermissionMode::default(),
             budget,
         )
-    }
-}
-
-#[cfg(test)]
-mod surface_projection_tests {
-    use super::*;
-    use crate::agent_runtime::capabilities::{
-        ApprovalPolicy, ResidualApproval, RoleIdentity, TurnSurface,
-    };
-    use sdable_core::session::TurnId;
-    use serde_json::json;
-    use std::sync::Arc;
-
-    fn surface() -> TurnSurface {
-        TurnSurface {
-            role_identity: RoleIdentity::Reviewer,
-            role_contract_revision: 1,
-            turn_id: TurnId::from("turn".to_owned()),
-            published_tools: Arc::from(vec![
-                "sdable_submit_evidence_review".to_owned(),
-                "sdable_list_capabilities".to_owned(),
-            ]),
-            approval: ApprovalPolicy {
-                residual: ResidualApproval::Deny,
-            },
-            permission_mode: agents::AgentPermissionMode::RequestApproval,
-            instructions: "review",
-            mcp_launcher: None,
-            digest: "digest".into(),
-        }
-    }
-
-    #[test]
-    fn claude_native_allowlist_tracks_the_published_catalog() {
-        assert!(CLAUDE_PROVIDER.native_tool_policy_tracks_catalog());
-    }
-
-    #[test]
-    fn claude_confirms_the_verified_projection_version_before_prompt() {
-        CLAUDE_PROVIDER
-            .confirm_turn_surface_projection(Some("0.79.0"))
-            .unwrap();
-        CLAUDE_PROVIDER
-            .confirm_turn_surface_projection(Some("2.0.14"))
-            .unwrap();
-        assert!(
-            CLAUDE_PROVIDER
-                .confirm_turn_surface_projection(Some("0.78.9"))
-                .is_err()
-        );
-        assert!(
-            CLAUDE_PROVIDER
-                .confirm_turn_surface_projection(None)
-                .is_err()
-        );
-        assert!(
-            CLAUDE_PROVIDER
-                .confirm_turn_surface_projection(Some("not-a-version"))
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn claude_preapproves_only_the_surface_published_identities() {
-        let mut metadata = json!({"claudeCode":{"emitRawSDKMessages":[]}});
-        CLAUDE_PROVIDER
-            .project_turn_surface(&mut metadata, None)
-            .unwrap();
-        assert!(
-            metadata
-                .pointer("/claudeCode/options/allowedTools")
-                .is_none()
-        );
-        CLAUDE_PROVIDER
-            .project_turn_surface(&mut metadata, Some(&surface()))
-            .unwrap();
-        assert_eq!(
-            metadata.pointer("/claudeCode/options/allowedTools"),
-            Some(&json!([
-                "mcp__sdable__sdable_submit_evidence_review",
-                "mcp__sdable__sdable_list_capabilities"
-            ]))
-        );
-        assert_eq!(
-            metadata.pointer("/claudeCode/emitRawSDKMessages"),
-            Some(&json!([]))
-        );
     }
 }

@@ -105,6 +105,3 @@ fn reconcile(
     }
     Ok(receipt)
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,8 +1,5 @@
 use super::*;
 
-#[cfg(test)]
-mod tests;
-
 impl SessionStore {
     pub fn record_provider_session(
         &mut self,

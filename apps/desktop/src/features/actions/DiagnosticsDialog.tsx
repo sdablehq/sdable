@@ -1,3 +1,4 @@
+import { OperationDiagnostics } from "./OperationDiagnostics";
 import { HostDiagnosticLog } from "./HostDiagnosticLog";
 import type { Locale } from "../../i18n/locales";
 import type { ActionExecution } from "../../types/action";
@@ -65,6 +66,7 @@ export function DiagnosticsDialog({ open, onClose, locale, error, project, execu
         <pre>{JSON.stringify({ incidentId: diagnostic.incidentId, actionExecutionId: diagnostic.actionExecutionId, projectId: diagnostic.projectId, changeId: diagnostic.changeId, attemptId: diagnostic.attemptId, sessionId: diagnostic.sessionId }, null, 2)}</pre>
         <h3>{copy.detail}</h3>
         <ErrorProjection error={failed ? executionFailure(failed, failedStep?.detail ?? failed.blocker ?? "—") : error ?? incidentDetail ?? "—"} locale={locale} />
+        <OperationDiagnostics locale={locale} errorId={incident?.errorId ?? null} />
         <HostDiagnosticLog locale={locale} />
       </DialogBody>
     </div>

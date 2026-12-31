@@ -49,6 +49,49 @@ fn num(r: &Row<'_>, i: usize) -> rusqlite::Result<i64> {
     r.get(i)
 }
 
+// Keep session badges and the library in sync when a source is revised or removed.
+const VISIBLE_POINTS: &str = "
+        FROM idea_points p JOIN idea_sessions s ON p.session=s.id
+        JOIN idea_threads t ON t.point=p.id LEFT JOIN idea_sources s0 ON s0.point=p.id AND s0.ordinal=0
+        LEFT JOIN session_history h0 ON h0.session_id=p.session AND h0.event_id=s0.event
+        WHERE (h0.position IS NOT NULL OR t.note_position IS NOT NULL) AND (?1 IS NULL OR p.session=?1) AND NOT EXISTS (SELECT 1 FROM idea_sources a
+        LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
+        WHERE a.point=p.id AND h.event_id IS NULL)";
+
+const CURRENT_TOPICS: &str = "NOT EXISTS (SELECT 1 FROM idea_members m JOIN idea_points p ON p.id=m.point JOIN idea_sources a ON a.point=p.id
+        LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
+        WHERE m.topic=t.id AND h.event_id IS NULL)";
+
+fn idea_counts(db: &Connection) -> Result<Value, SessionError> {
+    // Count the two sets independently. A point may have several topics or none.
+    let counts = rows(
+        db,
+        &format!(
+            "WITH points AS (SELECT p.id,p.session {VISIBLE_POINTS}),
+             topics AS (
+                SELECT t.id FROM idea_topics t WHERE {CURRENT_TOPICS}
+                AND NOT EXISTS (SELECT 1 FROM idea_provenance ref
+                    LEFT JOIN idea_sessions s ON s.id=ref.session
+                    WHERE ref.topic=t.id AND s.id IS NULL)
+             )
+             SELECT p.session,count(DISTINCT p.id),count(DISTINCT t.id)
+             FROM points p
+             LEFT JOIN idea_members m ON m.point=p.id
+             LEFT JOIN idea_provenance ref ON ref.topic=m.topic AND ref.session=p.session
+             LEFT JOIN topics t ON t.id=ref.topic
+             GROUP BY p.session"
+        ),
+        [rusqlite::types::Null],
+        |r| {
+            Ok((
+                string(r, 0)?,
+                json!({"points":num(r, 1)?, "topics":num(r, 2)?}),
+            ))
+        },
+    )?;
+    Ok(Value::Object(counts.into_iter().collect()))
+}
+
 fn library(
     db: &Connection,
     session: Option<&str>,
@@ -74,13 +117,11 @@ fn library(
     let mut membership = std::collections::BTreeMap::<String, Vec<String>>::new();
     let candidates = rows(
         db,
-        "SELECT id,title,summary,revision,manual,CASE WHEN ?2 THEN '[]' ELSE prior END,
+        &format!("SELECT id,title,summary,revision,manual,CASE WHEN ?2 THEN '[]' ELSE prior END,
         (SELECT json_group_array(session) FROM idea_provenance WHERE topic=t.id),
         (SELECT json_group_array(point) FROM idea_members WHERE topic=t.id)
         FROM idea_topics t WHERE (?1 IS NULL OR t.id IN (SELECT topic FROM idea_provenance WHERE session=?1))
-        AND NOT EXISTS (SELECT 1 FROM idea_members m JOIN idea_points p ON p.id=m.point JOIN idea_sources a ON a.point=p.id
-        LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
-        WHERE m.topic=t.id AND h.event_id IS NULL) ORDER BY t.rowid DESC",
+        AND {CURRENT_TOPICS} ORDER BY t.rowid DESC"),
         params![local,agent],
         |r| {
             Ok((
@@ -125,18 +166,13 @@ fn library(
     let mut visible = BTreeSet::new();
     let candidates = rows(
         db,
-        "SELECT p.id,p.session,p.body,p.recorder,p.revision,p.created,CASE WHEN ?2 THEN '[]' ELSE p.prior END,s.title,
+        &format!("SELECT p.id,p.session,p.body,p.recorder,p.revision,p.created,CASE WHEN ?2 THEN '[]' ELSE p.prior END,s.title,
         (SELECT json_group_array(json_object('event',event,'revision',revision,'speaker',speaker) ORDER BY ordinal)
          FROM idea_sources WHERE point=p.id),
         (SELECT json_group_array(b) FROM idea_links WHERE a=p.id),
         (SELECT json_group_array(a) FROM idea_links WHERE b=p.id),
         t.parent,t.manual_body,t.manual_parent,coalesce(h0.position,t.note_position),t.source_offset,p.rowid
-        FROM idea_points p JOIN idea_sessions s ON p.session=s.id
-        JOIN idea_threads t ON t.point=p.id LEFT JOIN idea_sources s0 ON s0.point=p.id AND s0.ordinal=0
-        LEFT JOIN session_history h0 ON h0.session_id=p.session AND h0.event_id=s0.event
-        WHERE (h0.position IS NOT NULL OR t.note_position IS NOT NULL) AND (?1 IS NULL OR p.session=?1) AND NOT EXISTS (SELECT 1 FROM idea_sources a
-        LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
-        WHERE a.point=p.id AND h.event_id IS NULL) ORDER BY p.rowid DESC",
+        {VISIBLE_POINTS} ORDER BY p.rowid DESC"),
         params![local,agent],
         |r| {
             Ok((
@@ -310,6 +346,7 @@ fn messages(
 
 pub(super) fn query(db: &Connection, query: IdeaQuery) -> Result<Value, SessionError> {
     match query {
+        IdeaQuery::IdeaCounts => idea_counts(db),
         IdeaQuery::QueueState => serde_json::to_value(queue_state(db)?).map_err(persistence),
         IdeaQuery::Library {
             session,

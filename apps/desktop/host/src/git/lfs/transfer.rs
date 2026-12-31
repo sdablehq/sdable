@@ -79,34 +79,23 @@ impl Operation {
         if !url.starts_with("file://") {
             let stage = base.join(".git/lfs");
             fs::create_dir(base.join(".git")).map_err(cleanup_read_failure)?;
-            if upload {
-                ptr.save(&stage, ptr.verified(store).map_err(cleanup_read_failure)?)
-                    .map_err(cleanup_read_failure)?;
-            }
-            super::network::run(self, source, url, ptr, &stage, upload, stop, progress)?;
-            if !upload {
-                ptr.verified(&stage).map_err(cleanup_read_failure)?;
-            }
+            transport::staged(store, &stage, ptr, upload, cleanup_read_failure, || {
+                super::network::run(self, source, url, ptr, &stage, upload, stop, progress)
+            })?;
             return Ok(root);
         }
         let observer = Arc::new(Stop(stop, progress, base.join("transfer-progress")));
-        let run = |args: &[&str], input: Option<Vec<u8>>| -> Result<String, GitMaterialError> {
+        let run = |is_lfs: bool,
+                   args: &[&str],
+                   input: Option<Vec<u8>>|
+         -> Result<Output, GitMaterialError> {
             observer.check().map_err(execution::owner_failure)?;
-            let is_lfs = args[0] == "lfs";
             let mut cmd = Command::new(if is_lfs {
                 client.as_path()
             } else {
                 runtime.program()
             });
-            cmd.env_clear()
-                .current_dir(&base)
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .env("GIT_LFS_SKIP_SMUDGE", "0")
-                .env("HOME", &base)
-                .env("LANG", "C");
-            cmd.env("GIT_LFS_PROGRESS", &observer.2);
+            transport::isolated_environment(&mut cmd, &base, &observer.2);
             runtime.bind(&mut cmd);
             // The isolated file adapter has no need for host PATH entries.
             cmd.env(
@@ -119,7 +108,7 @@ impl Operation {
                 ])
                 .map_err(|_| unavailable("Invalid transfer path"))?,
             );
-            cmd.args(if is_lfs { &args[1..] } else { args });
+            cmd.args(args);
             let remaining = self
                 .deadline
                 .checked_duration_since(Instant::now())
@@ -131,51 +120,32 @@ impl Operation {
                 self.executor.output(cmd, input, remaining, Box::new(()))
             }
             .map_err(execution::owner_failure)?;
-            if !output.status.success() {
-                // Network error text can contain authorization headers and signed URLs.
-                let stderr = String::from_utf8_lossy(&output.stderr).to_lowercase();
-                let detail = if stderr.contains("401")
-                    || stderr.contains("403")
-                    || stderr.contains("permission denied")
-                    || stderr.contains("authentication")
-                {
-                    "Access denied. Verify access to this remote or select a local copy."
-                } else if stderr.contains("404") || stderr.contains("not found") {
-                    "File not found on this remote. Select a verified local copy."
-                } else if stderr.contains("no space") {
-                    "Insufficient disk space. Free space and retry."
-                } else {
-                    "File transfer was not confirmed. Check the remote and connection, then retry."
-                };
-                return Err(GitMaterialError::CommandFailed(detail.into()));
-            }
-            Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+            Ok(output)
         };
-        run(&["init", "-q", "-b", "main"], None)?;
-        for (k, v) in [
-            ("remote.origin.url", url),
-            ("lfs.concurrenttransfers", "1"),
-            ("lfs.transfer.maxretries", "1"),
-            ("http.followRedirects", "false"),
-            ("lfs.fetchrecentalways", "false"),
-        ] {
-            run(&["config", "--local", k, v], None)?;
-        }
-        let temp_store = base.join(".git/lfs");
-        if upload {
-            ptr.save(
-                &temp_store,
-                ptr.verified(store).map_err(cleanup_read_failure)?,
-            )
-            .map_err(cleanup_read_failure)?;
-            run(&["lfs", "push", "--object-id", "origin", &ptr.oid], None)?;
-        } else {
-            run(
-                &["lfs", "smudge", "--", "content"],
-                Some(ptr.encode().into_bytes()),
-            )?;
-            ptr.verified(&temp_store).map_err(cleanup_read_failure)?;
-        }
+        let failed = |failure| {
+            use transport::Failure;
+            let detail = match failure {
+                Failure::Denied => {
+                    "Access denied. Verify access to this remote or select a local copy."
+                }
+                Failure::Missing => "File not found on this remote. Select a verified local copy.",
+                Failure::Capacity => "Insufficient disk space. Free space and retry.",
+                Failure::Unknown => {
+                    "File transfer was not confirmed. Check the remote and connection, then retry."
+                }
+            };
+            GitMaterialError::CommandFailed(detail.into())
+        };
+        transport::local(
+            &base,
+            store,
+            ptr,
+            url,
+            upload,
+            run,
+            failed,
+            cleanup_read_failure,
+        )?;
         Ok(root)
     }
 }

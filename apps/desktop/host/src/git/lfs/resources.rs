@@ -1,5 +1,5 @@
 use super::*;
-use std::io::{self, Read};
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Deserialize, Clone)]
@@ -53,14 +53,8 @@ impl Operation {
         history: bool,
     ) -> Result<Inventory, GitMaterialError> {
         // A list request must not run status/clean on unrelated edits.
-        let resolved = self.git_output(source, &["rev-parse", "--verify", "--quiet", "HEAD"])?;
-        let head = if resolved.status.success() {
-            git_text(&resolved.stdout)?.trim()
-        } else if resolved.status.code() == Some(1) && self.observe(source)?.is_unborn() {
-            UNBORN_HEAD
-        } else {
-            return Err(command_failure(&resolved));
-        };
+        let resolved = inventory::head(self, source, || Ok(self.observe(source)?.is_unborn()))?;
+        let head = resolved.as_deref().unwrap_or(UNBORN_HEAD);
         let commit = selected.unwrap_or(head);
         if commit != head {
             if !valid_oid(commit) {
@@ -68,20 +62,7 @@ impl Operation {
             }
             // Execution and recovery may select another registered branch.
             if (head == UNBORN_HEAD || !self.is_ancestor(source, commit, head)?)
-                && self
-                    .run_git(
-                        source,
-                        &[
-                            "for-each-ref",
-                            "--count=1",
-                            "--format=%(refname)",
-                            &format!("--contains={commit}"),
-                            "refs/heads",
-                            "refs/remotes",
-                        ],
-                    )?
-                    .stdout
-                    .is_empty()
+                && !inventory::branch_contains(self, source, commit)?
             {
                 return Err(unsafe_input());
             }
@@ -94,31 +75,19 @@ impl Operation {
         if head == commit && !files.is_empty() {
             let conflicts = self.unresolved_paths(source)?;
             for file in &mut files {
-                if Self::conflict_affects(&conflicts, &file.path) {
-                    file.state = "conflict".into();
-                    continue;
-                }
-                file.state = match safe_file(source, &file.path) {
-                    Ok(mut input) => {
-                        let mut bytes = Vec::new();
-                        input
-                            .by_ref()
-                            .take((LIMIT + 1) as u64)
-                            .read_to_end(&mut bytes)
-                            .map_err(cleanup_read_failure)?;
-                        if self.detect_pointer(source, &bytes)?.as_ref() == Some(&file.pointer()) {
-                            "pointer"
-                        } else if copy_digest(bytes.as_slice().chain(input), io::sink())
-                            .map_err(cleanup_read_failure)?
-                            == file.pointer()
-                        {
-                            "ready"
-                        } else {
-                            "edited"
-                        }
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => "deleted",
-                    Err(_) => "conflict",
+                use inventory::FileState;
+                file.state = match inventory::working_state(
+                    self,
+                    source,
+                    &file.path,
+                    &file.pointer(),
+                    &conflicts,
+                )? {
+                    FileState::Conflict => "conflict",
+                    FileState::Pointer => "pointer",
+                    FileState::Ready => "ready",
+                    FileState::Edited => "edited",
+                    FileState::Deleted => "deleted",
                 }
                 .into();
             }
@@ -131,11 +100,7 @@ impl Operation {
             .unwrap_or_default();
         let include_retained = history && commit == head;
         let history = if history && head != UNBORN_HEAD {
-            let result = self.run_git(source, &["rev-list", "--max-count=100", head, "--"])?;
-            git_text(&result.stdout)?
-                .lines()
-                .map(str::to_string)
-                .collect()
+            inventory::history(self, source, head, 100)?
         } else {
             Vec::new()
         };
@@ -186,61 +151,18 @@ impl Operation {
         if self.resolve_ref(source, "HEAD")? != commit || item.state != "pointer" {
             return Err(unsafe_input());
         }
-        let store = self.lfs_store(source)?;
-        let ptr = item.pointer();
-        let target = source.join(&item.path);
-        let current = safe_file(source, &item.path).map_err(cleanup_read_failure)?;
-        let permissions = current
-            .metadata()
-            .map_err(cleanup_read_failure)?
-            .permissions();
-        super::require_capacity(source, ptr.size)?;
-        let mut tmp = tempfile::NamedTempFile::new_in(target.parent().ok_or_else(unsafe_input)?)
-            .map_err(cleanup_read_failure)?;
-        let verified = ptr.verified(&store).map_err(cleanup_read_failure)?;
-        if copy_digest(verified, &mut tmp).map_err(cleanup_read_failure)? != ptr {
-            return Err(unsafe_input());
-        }
-        tmp.as_file()
-            .set_permissions(permissions)
-            .map_err(cleanup_read_failure)?;
-        tmp.as_file().sync_all().map_err(cleanup_read_failure)?;
-        if self.resolve_ref(source, "HEAD")? != commit
-            || Self::conflict_affects(&self.unresolved_paths(source)?, &item.path)
-            || !self.read_lfs_attributes(source, None, &[&item.path], true)?[0]
-            || !self.lfs_attributes(source, None, &[&item.path])?[0]
-            || !self.matches_pointer(source, &item.path, &ptr)?
-        {
-            return Err(unsafe_input());
-        }
-        tmp.persist(&target)
-            .map_err(|e| cleanup_read_failure(e.error))?;
-        if copy_digest(
-            safe_file(source, &item.path).map_err(cleanup_read_failure)?,
-            io::sink(),
+        inventory::fill(
+            self,
+            source,
+            &item.path,
+            &item.pointer(),
+            || super::require_capacity(source, item.size),
+            || {
+                Ok(self.resolve_ref(source, "HEAD")? == commit
+                    && !inventory::conflict_affects(&self.unresolved_paths(source)?, &item.path))
+            },
+            unsafe_input,
         )
-        .map_err(cleanup_read_failure)?
-            != ptr
-        {
-            return Err(unsafe_input());
-        }
-        Ok(())
-    }
-}
-impl Operation {
-    fn matches_pointer(
-        &self,
-        root: &Path,
-        path: &Path,
-        ptr: &Pointer,
-    ) -> Result<bool, GitMaterialError> {
-        let mut bytes = Vec::new();
-        safe_file(root, path)
-            .map_err(cleanup_read_failure)?
-            .take((LIMIT + 1) as u64)
-            .read_to_end(&mut bytes)
-            .map_err(cleanup_read_failure)?;
-        Ok(self.detect_pointer(root, &bytes)?.as_ref() == Some(ptr))
     }
 }
 
@@ -423,29 +345,14 @@ impl GitSession {
         } else {
             op.tree_resources(workspace, base, &op.list_tree(workspace, base, true)?)?
         };
-        let mut changed = std::collections::BTreeSet::new();
-        if base != UNBORN_HEAD {
-            let diff = op.run_git(
-                workspace,
-                &[
-                    "diff",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--name-only",
-                    "--no-renames",
-                    "-z",
-                    base,
-                    "--",
-                    ".",
-                    ":(exclude).sdable",
-                ],
-            )?;
-            for path in diff.stdout.split(|c| *c == 0).filter(|s| !s.is_empty()) {
-                changed.insert(PathBuf::from(git_text(path)?));
-            }
+        let mut changed = if base != UNBORN_HEAD {
+            inventory::changed_paths(&op, workspace, base, Some(".sdable"))?
         } else {
-            changed.extend(op.logical_index(workspace)?.into_iter().map(|f| f.path));
-        }
+            op.logical_index(workspace)?
+                .into_iter()
+                .map(|f| f.path)
+                .collect()
+        };
         let observation = op.observe(workspace)?;
         changed.extend(observation.untracked);
         // Git's stat cache can hide paths affected only by a rule change.
@@ -459,19 +366,12 @@ impl GitSession {
                 .filter(|e| e.stage == 0 && matches!(e.mode.as_str(), "100644" | "100755"))
                 .map(|e| e.path.as_path())
                 .collect();
-            for group in paths.chunks(2048) {
-                let before = if base == UNBORN_HEAD {
-                    vec![false; group.len()]
-                } else {
-                    op.lfs_attributes(workspace, Some(base), group)?
-                };
-                let after = op.lfs_attributes(workspace, None, group)?;
-                for ((path, was), now) in group.iter().zip(before).zip(after) {
-                    if was != now {
-                        changed.insert(path.to_path_buf());
-                    }
-                }
-            }
+            changed.extend(inventory::rule_changes(
+                &op,
+                workspace,
+                commit_parent(base),
+                &paths,
+            )?);
         }
         let mut result = Vec::new();
         let names: Vec<_> = changed.iter().map(PathBuf::as_path).collect();

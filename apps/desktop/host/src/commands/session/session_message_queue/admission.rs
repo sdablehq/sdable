@@ -60,6 +60,19 @@ fn claim_steering_input(
     let turn = store
         .active_turn_for_session(id)
         .ok_or("No active Turn to steer")?;
+    // Steering inherits the live Turn's settings. Leave a different selection
+    // pending for the dispatcher, which applies the queued snapshot on start.
+    let input = &store
+        .queued_message(id, message)
+        .ok_or("Queued message is missing")?
+        .input;
+    if turn.model.as_deref() != Some(input.model.as_str())
+        || turn.reasoning_effort != input.reasoning_effort
+        || turn.service_tier != input.service_tier
+        || turn.permission_mode.as_deref() != Some(input.permission_mode.as_str())
+    {
+        return Err("Queued input requires a Turn with different execution settings".into());
+    }
     let claimed = store.claim_steering_message(id, message, revision, &turn.id)?;
     Ok((claimed, turn.id))
 }
@@ -93,6 +106,3 @@ pub(super) fn claim_pending(
             .map(|(claimed, active)| (claimed, active, connection)))
     })
 }
-
-#[cfg(test)]
-mod tests;

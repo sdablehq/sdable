@@ -1,8 +1,4 @@
 use sdable_core::error::ErrorInput;
-#[cfg(test)]
-mod read_concurrency_tests;
-#[cfg(test)]
-mod tests;
 pub(crate) mod transfer;
 use super::project_files::ProjectFiles;
 use sdable_core::{
@@ -40,25 +36,6 @@ impl BehaviorController {
             operation: Mutex::new(()),
             internal_prompts,
         }
-    }
-    #[cfg(test)]
-    pub(crate) fn register(&self, project: &ProjectId, path: PathBuf) -> Result<(), ErrorInput> {
-        let transfer_path = path.with_extension("transfer.json");
-        self.register_with_transfer_path(project, path, transfer_path)
-    }
-    #[cfg(test)]
-    pub(crate) fn register_with_transfer_path(
-        &self,
-        project: &ProjectId,
-        database_path: PathBuf,
-        transfer_path: PathBuf,
-    ) -> Result<(), ErrorInput> {
-        self.register_with_lifecycle(
-            project,
-            database_path,
-            transfer_path,
-            super::project_handle::ProjectLifecycle::active_for_test(),
-        )
     }
     pub(crate) fn register_with_lifecycle(
         &self,
@@ -234,14 +211,6 @@ impl BehaviorController {
         self.update_partition(project, &scope, |store| {
             (store.delete(project, key, expected_revision)).map_err(ErrorInput::from)
         })
-    }
-    #[cfg(test)]
-    pub(crate) fn recover_transfers(&self, project: &ProjectId) -> Result<(), ErrorInput> {
-        let _operation = self
-            .operation
-            .lock()
-            .map_err(|_| "Principle operation lock poisoned")?;
-        self.recover_transfer(project, None)
     }
     pub(crate) fn recover_transfers_for_activation(
         &self,

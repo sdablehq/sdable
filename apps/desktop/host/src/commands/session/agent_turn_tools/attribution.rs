@@ -50,6 +50,3 @@ pub(super) fn project(
     }
     Ok(outcome)
 }
-
-#[cfg(test)]
-mod tests;

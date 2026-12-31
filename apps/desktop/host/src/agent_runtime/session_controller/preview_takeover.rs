@@ -89,7 +89,3 @@ impl SessionController {
         }))
     }
 }
-
-#[cfg(test)]
-#[path = "preview_takeover/tests.rs"]
-mod tests;

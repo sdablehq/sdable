@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { Fragment, useEffect, useId, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { DisclosureChevron } from "../../components/ui/Disclosure";
@@ -316,7 +317,7 @@ export function OrchestrationQueueBoard({ projectId, value, queue, revision, loa
           {isInitiative
             ? <button type="button" className="orchestration-queue__title" aria-expanded={expandedNow} aria-controls={membersId}
               onClick={event => { event.stopPropagation(); toggle(key); }}>{title}<DisclosureChevron /></button>
-            : <button type="button" className="orchestration-queue__title" onClick={event => { event.stopPropagation(); void onOpenChange(object.id); }}>{title}</button>}
+            : <button type="button" className="orchestration-queue__title" onClick={event => { event.stopPropagation(); void onOpenChange(object.id); }}><Concept kind="change" display="icon" size={14} /> {title}</button>}
           {isInitiative && <span className="orchestration-queue__member-count" role="img" aria-label={copy.membersLabel(object.members.length)}>{copy.memberCount(object.members.length)}</span>}
         </div>
         <span className="orchestration-queue__status">
@@ -346,7 +347,7 @@ export function OrchestrationQueueBoard({ projectId, value, queue, revision, loa
       </div>
       {isInitiative && expandedNow && <ul id={membersId} className="orchestration-queue__members">
         {object.members.map(member => <li key={member.changeId} className="orchestration-queue__member" data-stage={member.stage}>
-          <span className="orchestration-queue__member-title">{memberTitle(value, member)}</span>
+          <span className="orchestration-queue__member-title"><Concept kind="change" display="icon" size={14} /> {memberTitle(value, member)}</span>
           <span className="orchestration-queue__member-status">{memberStatus(value, member, copy)}</span>
         </li>)}
       </ul>}

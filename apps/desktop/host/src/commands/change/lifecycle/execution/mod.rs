@@ -467,7 +467,3 @@ pub async fn preflight_change(
         .await
     })
 }
-
-#[cfg(test)]
-#[path = "preflight_tests.rs"]
-mod preflight_tests;

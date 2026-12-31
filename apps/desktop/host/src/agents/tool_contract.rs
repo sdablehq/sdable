@@ -24,6 +24,8 @@ sdable_tools! {
     ExperimentUpdate => "sdable_experiment_update",
     ArtifactExtract => "sdable_artifact_extract",
     ExperimentFinish => "sdable_experiment_finish",
+    CreateWorkspace => "sdable_create_workspace",
+    ReadWorkspace => "sdable_read_workspace",
     ReadIdeas => "sdable_read_ideas",
     CapturePoints => "sdable_capture_points",
     OrganizeIdeas => "sdable_organize_ideas",

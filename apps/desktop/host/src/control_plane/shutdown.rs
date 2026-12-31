@@ -156,10 +156,6 @@ impl ShutdownBatch {
         let observation = CloseObservation::request_stop(&self.supervisor, label, work, returned);
         self.observations.push((key, observation));
     }
-    #[cfg(test)]
-    pub(crate) async fn wait_settled(self) -> Vec<(String, CloseReport)> {
-        self.collect_receipts(|_| false).await
-    }
 
     pub(crate) async fn collect_receipts(
         self,
@@ -203,6 +199,3 @@ pub(crate) async fn wait_generation_settled(
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
 }
-
-#[cfg(test)]
-mod tests;

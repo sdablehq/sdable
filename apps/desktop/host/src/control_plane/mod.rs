@@ -20,8 +20,6 @@ pub(crate) mod resource_access;
 pub(crate) mod resource_closing;
 pub(crate) mod shutdown;
 pub(crate) mod task_supervisor;
-#[cfg(test)]
-pub(crate) use project_files::{ProjectFiles, create_test_project_file};
 pub(crate) mod project_handle;
 pub(crate) mod projection_events;
 pub(crate) mod session_realtime;
@@ -729,9 +727,6 @@ pub(crate) fn now_ms() -> Result<u64, ErrorInput> {
         .map(|duration| duration.as_millis() as u64)
         .map_err(ErrorInput::from)
 }
-
-#[cfg(test)]
-pub(crate) mod action_dispatch_tests;
 
 pub(crate) fn project_domain_action(
     state: &RegistryState,

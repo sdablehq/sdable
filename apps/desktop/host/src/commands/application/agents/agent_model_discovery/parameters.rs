@@ -42,12 +42,18 @@ async fn provider_parameters(
             .ok()
             .map(std::path::Path::to_owned);
         let selection = selection(&state, adapter, &model)?;
-        let entry = state
+        let mut entry = state
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata lock poisoned")?
             .configured_entry(adapter)?
             .clone();
+        entry.executable_path = state.sessions.cli_launchers().command(
+            adapter,
+            &configuration.selected_cli(adapter),
+            &entry.executable_path,
+            configuration.uses_api_key(adapter),
+        )?;
         let custom = configuration
             .custom_agents
             .iter()

@@ -106,11 +106,11 @@ Open a local Git project and follow the guide to connect an agent. Start a sessi
 ```sh
 pnpm dev                 # Start the frontend development server
 pnpm typecheck           # Check types
-pnpm test:fast           # Run the fast test suite
+pnpm test:fast           # Run fast engineering checks
 pnpm check:architecture  # Check module dependency boundaries
 ```
 
-[Development guide](docs/development.md) · [Architecture decisions](docs/adr/index.md) · [Test workbench](docs/public/en-US/testing-workbench.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/sdablehq/sdable/issues) · [Security](SECURITY.md)
+[Development guide](docs/development.md) · [Architecture decisions](docs/adr/index.md) · [Engineering checks and journeys](docs/public/en-US/testing-workbench.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/sdablehq/sdable/issues) · [Security](SECURITY.md)
 
 ## License
 

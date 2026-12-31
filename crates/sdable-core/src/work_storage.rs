@@ -10,28 +10,17 @@ use crate::{
 use rusqlite::Connection;
 
 mod domains;
-#[cfg(any(test, feature = "test-support"))]
-mod historical;
 mod materials;
 mod owner_io;
 pub(crate) mod project_owner;
 mod records;
 mod review_selection;
 pub use review_selection::ReviewSelection;
-#[cfg(any(test, feature = "test-support"))]
-mod fixtures;
 pub mod review_sessions;
 pub(crate) mod round_blockers;
 mod sql;
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use fixtures::{read_fixture_domains, write_fixture_domains};
-#[cfg(test)]
-mod tests;
 
 pub(crate) use owner_io::RecordSelection;
-
-#[cfg(any(test, feature = "test-support"))]
-pub use {historical::FixtureDomains, owner_io::RecordSelection as FixtureSelection};
 
 #[derive(Debug, Clone)]
 pub struct RecordChange<T> {

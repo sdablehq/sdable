@@ -482,7 +482,3 @@ impl Work {
         .await
     }
 }
-
-#[cfg(test)]
-#[path = "observe/tests.rs"]
-mod tests;

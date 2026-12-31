@@ -314,6 +314,3 @@ fn read_archive(
         entries: catalog.connectors,
     })
 }
-
-#[cfg(test)]
-mod tests;

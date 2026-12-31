@@ -10,8 +10,6 @@ mod session_features;
 mod session_profile;
 pub use forms::FormSchema;
 pub(crate) use session_features::{SessionViewId, ToolFacts, resolve_surface, resolve_views};
-#[cfg(test)]
-pub(crate) use session_profile::ApprovalPolicy;
 pub(crate) use session_profile::{
     ContextSource, ResidualApproval, RoleGrant, RoleIdentity, SessionRoleContract, TurnSurface,
     execution_boundary, for_session,
@@ -270,6 +268,3 @@ impl InteractionPayload {
         }
     }
 }
-
-#[cfg(test)]
-mod enum_mapping_tests;

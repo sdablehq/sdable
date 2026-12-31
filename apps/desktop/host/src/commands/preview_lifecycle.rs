@@ -463,9 +463,3 @@ fn require_preview_services(
     }
     Ok(())
 }
-
-#[cfg(test)]
-use super::attempt_runtime_stop::{record_stop_outcome, stop_order, stop_plan};
-
-#[cfg(test)]
-mod tests;

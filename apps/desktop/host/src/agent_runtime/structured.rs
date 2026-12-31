@@ -84,6 +84,3 @@ pub(crate) fn decode<T: StructuredReply>(output: &str) -> Result<T, ErrorInput> 
         .unwrap_or(text);
     serde_json::from_str(json).map_err(|_| "Invalid structured response".into())
 }
-
-#[cfg(test)]
-mod tests;

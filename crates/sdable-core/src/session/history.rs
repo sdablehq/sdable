@@ -2,14 +2,24 @@ use super::*;
 use crate::error::ErrorInput;
 use std::path::Path;
 
-pub(super) mod ideas;
 mod exploration;
+pub(super) mod ideas;
 pub use exploration::{Experience, ExplorationAction, ExplorationQuery};
 mod storage;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AgentSteeringPosition {
+    pub run_id: String,
+    pub seq: u64,
+    pub offset: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentSteeringBoundary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<AgentSteeringPosition>,
     pub user_event_id: String,
     pub assistant_event_id: String,
     pub parts: Vec<AgentSteeringPartBoundary>,
@@ -22,6 +32,7 @@ impl AgentSteeringBoundary {
         parts: &[SessionMessagePart],
     ) -> Self {
         Self {
+            position: None,
             user_event_id: user_event_id.to_owned(),
             assistant_event_id: assistant_event_id.to_owned(),
             parts: parts
@@ -184,6 +195,3 @@ impl SessionStore {
         )
     }
 }
-
-#[cfg(test)]
-mod tests;

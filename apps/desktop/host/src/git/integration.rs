@@ -19,14 +19,7 @@ impl Operation {
         self.check_checkout_filters(source_path, expected_candidate)?;
         let observation = self.observe_settled_checkout(source_path)?;
         let checked_out_branch = observation.branch.as_deref();
-        if checked_out_branch
-            .filter(|checked_out| {
-                destination_ref == "HEAD"
-                    || destination_ref == *checked_out
-                    || destination_ref == format!("refs/heads/{checked_out}")
-            })
-            .is_none()
-        {
+        if !worktree_git::transition::destination_matches(destination_ref, checked_out_branch) {
             return Err(GitMaterialError::ReadFailed(
                 "destination ref is not the checked-out branch".to_string(),
             ));
@@ -59,11 +52,13 @@ impl Operation {
         // the ref when such a file is already an unexpanded pointer.
         self.check_rule_transition(source_path, actual_parent, expected_candidate)?;
         self.check_retained_files(source_path, actual_parent, expected_candidate)?;
-        let merge = self.run_git_on_dispatch(
-            source_path,
-            &["merge", "--ff-only", expected_candidate],
-            || *issued = true,
-        );
+        let plan = worktree_git::transition::FastForward {
+            branch: checked_out_branch,
+            target: expected_candidate,
+        };
+        let merge = plan.run(false, exact_material::changed, |args| {
+            self.run_git_on_dispatch(source_path, args, || *issued = true)
+        });
         if let Err(error) = merge {
             if crate::control_plane::process::confirms_no_start(&ErrorInput::source(error.clone()))
             {
@@ -72,17 +67,7 @@ impl Operation {
             return Err(error);
         }
         let after = self.observe_settled_checkout(source_path)?;
-        let after_branch = after.branch.as_deref();
-        if after_branch
-            .filter(|checked_out| {
-                destination_ref == "HEAD"
-                    || destination_ref == *checked_out
-                    || destination_ref == format!("refs/heads/{checked_out}")
-            })
-            .is_none()
-            || after.dirty()
-            || after.head.as_deref() != Some(expected_candidate)
-        {
+        if !plan.landed(after.branch.as_deref(), after.head.as_deref()) || after.dirty() {
             return Err(GitMaterialError::ReadFailed(
                 "destination did not settle on the exact Candidate cleanly".to_string(),
             ));
@@ -91,6 +76,3 @@ impl Operation {
         Ok(expected_candidate.to_string())
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests;

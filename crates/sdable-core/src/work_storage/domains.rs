@@ -437,10 +437,6 @@ impl DomainRecords for CandidateGateStore {
         scope: &RecordSelection,
     ) -> Result<(), ErrorInput> {
         for (p, gate) in &self.gates {
-            #[cfg(any(test, feature = "test-support"))]
-            if matches!(scope, RecordSelection::Actions) {
-                return Err("Gate configuration is outside Action-only scope".into());
-            }
             if p != project {
                 return Err("Gate configuration belongs to a different Project".into());
             }

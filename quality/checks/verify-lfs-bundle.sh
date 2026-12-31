@@ -52,6 +52,9 @@ oid=$(shasum -a 256 "$work/original" | cut -d' ' -f1)
 file='example file.bin'
 printf '*.bin filter=lfs diff=lfs merge=lfs -text\n' > .gitattributes
 cp "$work/original" "$file"
+# Keep the unchanged LFS file older than the index. A racy-clean entry can
+# require a filter even for "git add plain.txt" after the client is removed.
+touch -t 200101010000 "$file"
 run add .gitattributes "$file"
 run commit -q -m fixture
 head=$(run rev-parse HEAD)

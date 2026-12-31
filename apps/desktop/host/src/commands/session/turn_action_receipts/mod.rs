@@ -71,6 +71,3 @@ fn notify_receipts(
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

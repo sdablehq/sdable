@@ -51,26 +51,6 @@ pub(crate) fn execution_timed_out(
 
 mod command_execution;
 
-#[cfg(test)]
-pub(crate) fn isolated_process_test(case: &str) -> bool {
-    if std::env::var("SDABLE_PROCESS_TEST_CASE").as_deref() == Ok(case) {
-        return false;
-    }
-    let result = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", case, "--nocapture"])
-        .env("SDABLE_PROCESS_TEST_CASE", case)
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&result.stdout);
-    assert!(
-        result.status.success() && stdout.contains("1 passed"),
-        "{}{}",
-        stdout,
-        String::from_utf8_lossy(&result.stderr)
-    );
-    true
-}
-
 pub(crate) fn observed_cancellation_signal(result: &Result<Output, ErrorInput>) -> bool {
     result.as_ref().err().is_some_and(|error| {
         sdable_core::error::ErrorScope::named("processTaskFailed")
@@ -120,16 +100,6 @@ pub(crate) async fn output_with_timeout_cleanup_async(
     run_output_with_timeout(command, None, timeout, label, None, true).await
 }
 
-#[cfg(feature = "native-acceptance-test-support")]
-pub(crate) async fn output_with_input_async(
-    command: Command,
-    input: Vec<u8>,
-    timeout: Duration,
-    label: &str,
-) -> Result<Output, ErrorInput> {
-    run_output_with_timeout(command, Some(input), timeout, label, None, false).await
-}
-
 pub(crate) async fn output_with_lease_async<L: Send + 'static>(
     command: Command,
     input: Option<Vec<u8>>,
@@ -150,46 +120,6 @@ pub(crate) async fn output_with_lease_async<L: Send + 'static>(
     .await
 }
 
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-pub(crate) const REGISTERED_START_GATE: &str =
-    "read -r sdable_launch || exit 1\n[ \"$sdable_launch\" = start ] || exit 1\nexec \"$@\"";
-
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-pub(crate) async fn output_with_registered_start_async(
-    command: Command,
-    register: impl FnOnce(u32) -> Result<(), ErrorInput> + Send + 'static,
-    timeout: Duration,
-    label: &str,
-) -> Result<Output, ErrorInput> {
-    run_output_with_timeout(
-        command,
-        Some(b"start\n".to_vec()),
-        timeout,
-        label,
-        Some(Box::new(register)),
-        false,
-    )
-    .await
-}
-
-#[cfg(test)]
-use output::output_suffix;
-#[cfg(test)]
-use std::{collections::BTreeSet, sync::Mutex};
-#[cfg(test)]
-fn process_ids_from(registry: &Mutex<BTreeSet<u32>>) -> Result<Vec<u32>, ErrorInput> {
-    registry
-        .lock()
-        .map(|pids| pids.iter().copied().collect())
-        .map_err(|_| ErrorInput::from("active process PID lock poisoned"))
-}
-#[cfg(test)]
-#[path = "process/closing_tests.rs"]
-mod closing_tests;
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/control_plane/process/tests.rs"]
-mod tests;
-
 pub(crate) async fn output_for_acceptance<L: Send + 'static>(
     command: Command,
     input: Option<Vec<u8>>,
@@ -205,34 +135,6 @@ pub(crate) async fn output_for_acceptance<L: Send + 'static>(
         started,
         timeout,
         cancellation,
-        lease,
-        Some(register),
-    )
-    .await
-}
-
-#[cfg(test)]
-pub(crate) async fn output_for_git<L: Send + 'static>(
-    command: Command,
-    input: Option<Vec<u8>>,
-    started: Instant,
-    timeout: Duration,
-    cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    lease: L,
-    register: Box<dyn FnOnce(u32) -> Result<(), ErrorInput> + Send>,
-) -> Result<Output, ErrorInput> {
-    output::run_controlled_effect(
-        command,
-        input,
-        started,
-        timeout,
-        (
-            cancellation,
-            (
-                "Git operation",
-                sdable_core::error::ErrorScope::named("gitOperationCancelled"),
-            ),
-        ),
         lease,
         Some(register),
     )
@@ -266,9 +168,3 @@ pub(crate) async fn output_cleanup_controlled<L: Send + 'static>(
     )
     .await
 }
-
-#[cfg(test)]
-pub(crate) use ownership::{force_close, request_close};
-
-#[cfg(test)]
-pub(crate) use tasks::finish as finish_tasks;

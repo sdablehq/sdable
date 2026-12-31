@@ -1,5 +1,5 @@
+import { Concept } from "../../components/ui/Concept";
 import { useEffect, useRef } from "react";
-import { ObjectIcon } from "../exploration/WorkObject";
 import type { Translation } from "../../i18n/locales";
 import { useChangeQueryPage } from "./useChangeQueryPage";
 import { ChangePageControls } from "./ChangePageControls";
@@ -42,7 +42,7 @@ export function ChangeContextChoices({ projectId, t, ownerId, selectedIds, empty
       {query.page && options.length === 0 && <small>{emptyLabel}</small>}
       {options.map((change) => <label className="choice-row" key={change.id}>
         <input type="checkbox" checked={selectedIds.includes(change.id)} disabled={!selectedIds.includes(change.id) && selectedIds.length >= MAX_CONTEXT_CHANGES} onChange={(event) => toggle(change.id, event.target.checked)} />
-        <span><ObjectIcon kind="change" /> {change.title}</span>
+        <span><Concept display="icon" kind="change" /> {change.title}</span>
       </label>)}
     </div>
     <ChangePageControls query={query} t={t} />

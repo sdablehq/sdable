@@ -1,4 +1,5 @@
 use super::*;
+use worktree_git::objects;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +41,7 @@ impl GitSession {
         observed: &str,
     ) -> Result<History, GitMaterialError> {
         let operation = self.read();
+        let runner = worktree::Runner(&operation);
         let current = operation.resolve_ref_or_unborn(source, reference)?;
         let reachable = if current == UNBORN_HEAD || observed == UNBORN_HEAD {
             current == observed
@@ -49,24 +51,7 @@ impl GitSession {
         let ahead = if current == observed {
             Some(0)
         } else if reachable {
-            let output = operation.run_git(
-                source,
-                &[
-                    "rev-list",
-                    "--count",
-                    &format!("{observed}..{current}"),
-                    "--",
-                ],
-            )?;
-            Some(
-                git_text(&output.stdout)?
-                    .trim()
-                    .parse::<u32>()
-                    .map_err(|error| {
-                        GitMaterialError::ReadFailed("invalid Git history count".into())
-                            .with_cause(ErrorInput::source(error))
-                    })?,
-            )
+            Some(objects::commit_count(&runner, source, observed, &current)?)
         } else {
             None
         };
@@ -74,36 +59,16 @@ impl GitSession {
         let mut found = current == UNBORN_HEAD && observed == UNBORN_HEAD;
         let mut truncated = false;
         if current != UNBORN_HEAD {
-            let output = operation.run_git(
-                source,
-                &[
-                    "log",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--format=%H%x00%s",
-                    "--max-count=51",
-                    &current,
-                    "--",
-                ],
-            )?;
-            for line in git_text(&output.stdout)?.lines() {
+            for (commit, summary) in objects::summaries(&runner, source, &current, 51)? {
                 if commits.len() == 50 {
                     truncated = true;
                     break;
                 }
-                let (commit, summary) = line.split_once('\0').ok_or_else(|| {
-                    GitMaterialError::ReadFailed("invalid Git history record".into())
-                })?;
-                if !valid_oid(commit) {
-                    return Err(GitMaterialError::ReadFailed(
-                        "invalid history commit identity".into(),
-                    ));
-                }
                 found = commit == observed;
                 commits.push(HistoryCommit {
-                    commit: commit.into(),
-                    summary: summary.into(),
                     current: commit == current,
+                    commit,
+                    summary,
                     observed: found,
                 });
                 if found {
@@ -113,20 +78,9 @@ impl GitSession {
         }
         if !found && observed != UNBORN_HEAD {
             operation.verify_exact_commit(source, observed)?;
-            let output = operation.run_git(
-                source,
-                &[
-                    "show",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "-s",
-                    "--format=%s",
-                    observed,
-                ],
-            )?;
             commits.push(HistoryCommit {
                 commit: observed.into(),
-                summary: git_text(&output.stdout)?.trim().into(),
+                summary: objects::summary(&runner, source, observed)?,
                 current: observed == current,
                 observed: true,
             });

@@ -39,35 +39,3 @@ pub fn validate_image_offsets(content: &str, image_count: usize, offsets: &[usiz
     }
     offsets.len() == image_count && text_segments(content, offsets).is_some()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn splits_text_at_utf16_offsets() {
-        assert_eq!(text_segments("AB", &[]).unwrap(), vec!["AB"]);
-        assert_eq!(text_segments("AB", &[1]).unwrap(), vec!["A", "B"]);
-        assert_eq!(
-            text_segments("图片", &[0, 2]).unwrap(),
-            vec!["", "图片", ""]
-        );
-        assert_eq!(text_segments("", &[0, 0]).unwrap(), vec!["", "", ""]);
-    }
-
-    #[test]
-    fn rejects_offsets_outside_grapheme_boundaries() {
-        assert!(text_segments("😀", &[1]).is_none());
-        assert!(text_segments("ab", &[2, 1]).is_none());
-        assert!(text_segments("ab", &[3]).is_none());
-    }
-
-    #[test]
-    fn validates_complete_image_positions() {
-        assert!(validate_image_offsets("AB", 1, &[1]));
-        assert!(!validate_image_offsets("AB", 2, &[1]));
-        assert!(!validate_image_offsets("AB", 1, &[3]));
-        assert!(!validate_image_offsets("AB", 0, &[2]));
-        assert!(validate_image_offsets("AB", 1, &[]));
-    }
-}

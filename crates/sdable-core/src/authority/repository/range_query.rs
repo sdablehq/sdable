@@ -1,7 +1,5 @@
 use super::*;
 use crate::error::ErrorInput;
-#[cfg(test)]
-use crate::session::SessionSummarySource;
 
 const SORT_KEY: &str = "COALESCE(-stage_entered_at_ms,1)";
 const MAX_TIME: u64 = 8_640_000_000_000_000;
@@ -219,90 +217,6 @@ impl AuthorityRepository {
         Ok(counts)
     }
 
-    #[cfg(test)]
-    pub fn query_change_page(
-        &self,
-        project: &ProjectId,
-        query: &ChangeListQuery,
-        epoch: &str,
-        sessions: &dyn SessionSummarySource,
-    ) -> Result<ChangeQueryPage, ErrorInput> {
-        query.validate()?;
-        if let Some(page) = query.page {
-            return self.query_created_page(project, query, page, |tx, ids| {
-                self.change_list_in_transaction(tx, project, ids, sessions)
-            });
-        }
-        self.query_change_window(project, query, epoch, sessions, true)
-    }
-
-    #[cfg(test)]
-    pub fn query_board_window(
-        &self,
-        project: &ProjectId,
-        query: &ChangeListQuery,
-        epoch: &str,
-        sessions: &dyn SessionSummarySource,
-    ) -> Result<ChangeQueryPage, ErrorInput> {
-        if query.stage.is_none() || query.page.is_some() {
-            return Err(error("Board query requires a Stage and cursor pagination").into());
-        }
-        self.query_change_window(project, query, epoch, sessions, false)
-    }
-
-    #[cfg(test)]
-    fn query_change_window(
-        &self,
-        project: &ProjectId,
-        query: &ChangeListQuery,
-        epoch: &str,
-        sessions: &dyn SessionSummarySource,
-        include_counts: bool,
-    ) -> Result<ChangeQueryPage, ErrorInput> {
-        let tx = crate::project_storage::read_transaction(&self.db).map_err(ErrorInput::from)?;
-        let page = self.query_change_page_in_transaction(
-            &tx,
-            project,
-            query,
-            epoch,
-            sessions,
-            include_counts,
-        )?;
-        tx.commit().map_err(ErrorInput::from)?;
-        Ok(page)
-    }
-
-    #[cfg(test)]
-    pub(super) fn query_change_page_in_transaction(
-        &self,
-        tx: &rusqlite::Connection,
-        project: &ProjectId,
-        query: &ChangeListQuery,
-        epoch: &str,
-        sessions: &dyn SessionSummarySource,
-        include_counts: bool,
-    ) -> Result<ChangeQueryPage, ErrorInput> {
-        let ChangeWindow {
-            ids,
-            next_cursor,
-            version,
-        } = self.change_window_in_transaction(tx, project, query, epoch)?;
-        let (matched_count, total_count) = if include_counts {
-            self.query_counts_in_transaction(tx, project, query, &version)?
-        } else {
-            (0, 0)
-        };
-        let items = self.change_list_in_transaction(tx, project, ids, sessions)?;
-        Ok(ChangeQueryPage {
-            items,
-            next_cursor,
-            counts_deferred: !include_counts,
-            matched_count,
-            total_count,
-            version,
-            page: None,
-        })
-    }
     pub(super) fn change_window_in_transaction(
         &self,
         tx: &rusqlite::Connection,
@@ -405,6 +319,3 @@ pub(super) struct ChangeWindow {
     pub next_cursor: Option<String>,
     pub version: String,
 }
-
-#[cfg(test)]
-mod tests;

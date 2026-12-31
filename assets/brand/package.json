@@ -6,5 +6,8 @@
   "name": "@sdable/brand",
   "exports": {
     "./*": "./*"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
   }
 }

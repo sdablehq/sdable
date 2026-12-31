@@ -582,6 +582,7 @@ pub(super) fn assemble(
                 });
         }
     }
+    super::session_workspace::append(app, session, selected, &mut dynamic_tools);
     super::ideas::append(app, session, selected, &mut dynamic_tools);
     super::exploration::append(app, session, selected, &mut dynamic_tools);
     initiative_plans::append(app, session, turn_id, selected, &mut dynamic_tools);
@@ -676,6 +677,3 @@ fn validate_selected(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { copyText } from "../../lib/clipboard";
 import { workMarkdown, workItem } from "./WorkMention";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { Popover } from "@base-ui/react/popover";
 import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, ConnectedIcon } from "../../components/ui/icons";
 import { useWork, type Work } from "./work";
-import { ObjectIcon, relatedWork, homeOf, type LinkedWork, type WorkItem } from "./WorkObject";
+import { relatedWork, homeOf, type LinkedWork, type WorkItem } from "./WorkObject";
 
 type Props = LinkedWork & {
   editMaterials?: (() => void) | undefined;
@@ -131,7 +132,7 @@ function Actions(props: Props & { work: Work; close: () => void }) {
         <>
           {kind !== "space" && space && (
             <button type="button" disabled={busy} onClick={() => navigate({ kind: "space", id: space.id, title: space.title })}>
-              <ObjectIcon kind="space" />
+              <Concept display="icon" kind="space" />
               <span>{t("所属空间", "Space")} · {space.title}</span>
             </button>
           )}
@@ -205,7 +206,7 @@ function Actions(props: Props & { work: Work; close: () => void }) {
               disabled={busy || item.unavailable || (!!space?.archived && !!placement)}
               onClick={() => (placement ? void move(placement) : navigate(item))}
             >
-              <ObjectIcon kind={item.kind} />
+              <Concept display="icon" kind={item.kind} />
               <span>{item.title}</span>
               {caption && <small>{caption}</small>}
             </button>

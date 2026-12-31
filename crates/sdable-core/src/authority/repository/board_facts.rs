@@ -39,15 +39,6 @@ fn objects(
     Ok(result)
 }
 impl BoardFacts {
-    #[cfg(test)]
-    pub fn load(
-        tx: &rusqlite::Connection,
-        project: &ProjectId,
-        ids: &[ChangeId],
-    ) -> Result<Self, ErrorInput> {
-        Self::load_fields(tx, project, ids, true, true, None)
-    }
-
     pub fn load_for_action(
         tx: &rusqlite::Connection,
         project: &ProjectId,
@@ -62,15 +53,6 @@ impl BoardFacts {
             false,
             Some(kind),
         )
-    }
-
-    #[cfg(test)]
-    pub fn load_for_stop(
-        tx: &rusqlite::Connection,
-        project: &ProjectId,
-        ids: &[ChangeId],
-    ) -> Result<Self, ErrorInput> {
-        Self::load_fields(tx, project, ids, false, false, None)
     }
 
     fn load_fields(

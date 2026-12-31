@@ -1,4 +1,5 @@
 use super::*;
+use worktree_git::query;
 
 impl GitSession {
     pub(crate) fn initialize(
@@ -33,26 +34,13 @@ impl GitSession {
         }
         let mut operation = self.read();
         operation.permit = Some(self.acquire_write(&target, operation.deadline)?);
-        let initialized = match fs::symlink_metadata(target.join(".git")) {
-            Ok(_) => false,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && allow_create => {
-                self.git.provider_resources.invalidate(&target)?;
-                operation.run_git(&target, &["init"])?;
-                true
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Err(GitMaterialError::ReadFailed(
-                    "missing repository and initialization was not requested".into(),
-                ));
-            }
-            Err(error) => return Err(cleanup_read_failure(error)),
-        };
+        let initialized = query::initialize(&target, None, false, allow_create, true, |args| {
+            self.git.provider_resources.invalidate(&target)?;
+            operation.run_git(&target, args).map(drop)
+        })?;
         drop(operation);
         self.with_write(&target, |operation| {
-            let actual = operation
-                .required_git_path(&target, &["rev-parse", "--show-toplevel"])?
-                .canonicalize()
-                .map_err(cleanup_read_failure)?;
+            let actual = operation.repository_path(&target, query::Directory::Root)?;
             if actual != target {
                 return Err(GitMaterialError::WorkspaceIdentityMismatch(
                     "registered source must be the actual Git top level".into(),
@@ -63,7 +51,7 @@ impl GitSession {
             }
             // Intake and rebind need readable repository metadata, not a
             // clean checkout. A full status may run clean filters on user files.
-            operation.run_git(&target, &["ls-files", "--unmerged", "-z"])?;
+            query::unmerged_records(&worktree::Runner(operation), &target, &[])?;
             operation.branch_refs(&target)?;
             Ok(if initialized {
                 sdable_core::GitStatus::Initialized
@@ -78,7 +66,7 @@ impl Operation {
     fn exclude_project_control(&self, target: &Path) -> Result<(), GitMaterialError> {
         use sdable_core::managed_storage::{PublicationMode, WriterLease, publish_bytes};
 
-        const RULE: &[u8] = b"/.sdable/";
+        const RULE: &str = "/.sdable/";
         let info = self.git_common_directory(target)?.join("info");
         match fs::symlink_metadata(&info) {
             Ok(metadata) if metadata.is_dir() => {}
@@ -101,29 +89,22 @@ impl Operation {
             Ok(_) => return Err(GitMaterialError::UnsafeMaterialPath(path)),
             Err(error) => return Err(cleanup_read_failure(error)),
         };
-        if !bytes
-            .split(|&byte| byte == b'\n')
-            .any(|line| line.strip_suffix(b"\r").unwrap_or(line) == RULE)
-        {
-            if !bytes.is_empty() && !bytes.ends_with(b"\n") {
-                bytes.push(b'\n');
-            }
-            bytes.extend_from_slice(RULE);
-            bytes.push(b'\n');
+        if query::append_rule::<GitMaterialError>(&mut bytes, RULE)? {
             publish_bytes(&lease, &path, &bytes, mode)
                 .map_err(|error| execution::owner_failure(ErrorInput::from(error)))?;
         }
 
-        let ignored = self.git_output(
-            target,
-            &["check-ignore", "-q", "--no-index", "--", ".sdable/"],
+        let ignored = query::ignored(
+            &[".sdable/"],
+            true,
+            |args, input| self.execute_git(target, args, None, Some(input), None, || {}),
+            |out| command_failure(&out),
         )?;
-        match ignored.status.code() {
-            Some(0) => Ok(()),
-            Some(1) => Err(GitMaterialError::ReadFailed(
+        if ignored.is_empty() {
+            return Err(GitMaterialError::ReadFailed(
                 "Git ignore rules leave the Sdable control directory exposed".into(),
-            )),
-            _ => Err(command_failure(&ignored)),
+            ));
         }
+        Ok(())
     }
 }

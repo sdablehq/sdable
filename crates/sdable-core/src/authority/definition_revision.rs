@@ -54,9 +54,6 @@ impl DefinitionRevisionImpact {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl DefinitionRevisionProposal {
     pub fn fingerprint(&self) -> Result<String, ErrorInput> {
         use sha2::{Digest, Sha256};

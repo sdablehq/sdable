@@ -5,6 +5,7 @@ use sdable_core::session::TurnLifecycleCommand;
 mod activity_notifications;
 mod change_cleanup;
 mod closing;
+mod first_message;
 mod history;
 mod idle_reclamation;
 mod native_observation;
@@ -31,17 +32,12 @@ pub struct DefinitionTarget {
 }
 pub(crate) use project_stores::SessionStoreGuard;
 use project_stores::{SessionChannels, SessionOwners};
-#[cfg(test)]
-mod connector_publication_tests;
 #[path = "capabilities/interaction.rs"]
 mod interaction;
 pub use interaction::{InteractionRequest, PermissionAttention};
 #[path = "user_input.rs"]
 pub(super) mod user_input;
 pub use user_input::{UserInputArgs, UserInputResponse};
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/mcp_request_isolation_live_tests.rs"]
-mod mcp_request_isolation_live_tests;
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -58,9 +54,24 @@ struct ActiveSessionTurn {
     session_id: SessionId,
     event_id: String,
     turn_id: sdable_core::session::TurnId,
-    cancel: mpsc::Sender<()>,
+    cancel: TurnCancellation,
     workspace: Option<PathBuf>,
     worker_count: Arc<AtomicUsize>,
+}
+
+// Revoking outstanding Steering handles must not wait for the worker to
+// read its stop channel, for example while it is awaiting a native reply.
+#[derive(Debug, Clone)]
+struct TurnCancellation {
+    sender: mpsc::Sender<()>,
+    revoked: Arc<AtomicBool>,
+}
+
+impl TurnCancellation {
+    fn send(&self, signal: ()) -> Result<(), mpsc::SendError<()>> {
+        self.revoked.store(true, Ordering::Release);
+        self.sender.send(signal)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -133,10 +144,11 @@ impl Drop for SessionTurnGuard {
             .lock()
             .ok()
             .and_then(|mut turns| {
-                if turns
-                    .get(&self.key)
-                    .is_some_and(|turn| turn.turn_id == self.turn_id)
+                if let Some(turn) = turns.get(&self.key)
+                    && turn.turn_id == self.turn_id
                 {
+                    // A worker can outlive the controller's Turn guard.
+                    turn.cancel.revoked.store(true, Ordering::Release);
                     turns.remove(&self.key)
                 } else {
                     None
@@ -184,13 +196,6 @@ impl SessionTurnGuard {
         self.started_at_ms
     }
 
-    pub fn mark_running(&self) -> Result<(), ErrorInput> {
-        self.apply_command(TurnLifecycleCommand::Running {
-            turn_id: self.turn_id.clone(),
-        })
-        .map(|_| ())
-    }
-
     pub fn bind_turn_receipt(&self, action_id: String) -> Result<(), ErrorInput> {
         self.receipt_binding()(action_id)
     }
@@ -219,11 +224,6 @@ impl SessionTurnGuard {
             &SessionId::from(self.session_id.clone()),
             &self.turn_id.clone(),
         );
-    }
-
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn mark_terminal_persisted_for_test(&mut self) {
-        self.mark_terminal_persisted();
     }
 
     pub fn mark_unknown(&mut self, error: String) -> Result<(), ErrorInput> {
@@ -286,6 +286,7 @@ pub struct SessionController {
     pub(super) runtime: AgentRuntimeSupervisor,
     pub(super) connection_attempts: Mutex<BTreeMap<String, AgentConnectionAttemptState>>,
     active_turns: Mutex<BTreeMap<String, ActiveSessionTurn>>,
+    first_messages: first_message::FirstMessages,
     turn_changed: std::sync::Condvar,
     turn_released_async: tokio::sync::Notify,
     permission_sequence: AtomicU64,
@@ -304,6 +305,7 @@ impl Default for SessionController {
             runtime: AgentRuntimeSupervisor::default(),
             connection_attempts: Mutex::new(BTreeMap::new()),
             active_turns: Mutex::new(BTreeMap::new()),
+            first_messages: Default::default(),
             turn_changed: std::sync::Condvar::new(),
             turn_released_async: tokio::sync::Notify::new(),
             permission_sequence: AtomicU64::new(1),
@@ -316,6 +318,24 @@ impl Default for SessionController {
 }
 
 impl SessionController {
+    pub(crate) fn resource_roots(
+        &self,
+    ) -> Result<Vec<(String, Option<(String, String)>, u32, Option<i64>)>, ErrorInput> {
+        let roots = self.runtime.owners.observation_roots()?;
+        let owners = self.owners.lock();
+        Ok(roots
+            .into_iter()
+            .map(|(generation, session, pid, start)| {
+                let bound = session.and_then(|id| {
+                    owners
+                        .session_project(&SessionId::from(id.clone()))
+                        .map(|p| (p.as_str().to_owned(), id))
+                });
+                (generation, bound, pid, start)
+            })
+            .collect())
+    }
+
     fn mutate_turn_continuation<F>(
         &self,
         project: &ProjectId,
@@ -427,16 +447,26 @@ impl SessionController {
         adapter: &str,
         action: impl FnOnce() -> Result<T, ErrorInput>,
     ) -> Result<T, ErrorInput> {
+        self.with_idle_adapters(&[adapter.to_owned()], action)
+    }
+
+    pub(crate) fn with_idle_adapters<T>(
+        &self,
+        adapters: &[String],
+        action: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
         let turns = self
             .active_turns
             .lock()
             .map_err(|_| "active turn lock poisoned")?;
-        if turns.values().any(|turn| {
-            self.read_session(&turn.session_id)
-                .ok()
-                .and_then(|store| store.session(&turn.session_id))
-                .is_some_and(|session| session.adapter == adapter)
-        }) {
+        if !adapters.is_empty()
+            && turns.values().any(|turn| {
+                self.read_session(&turn.session_id)
+                    .ok()
+                    .and_then(|store| store.session(&turn.session_id))
+                    .is_none_or(|session| adapters.contains(&session.adapter))
+            })
+        {
             return Err(
                 "Stop the Agent's running task before changing its runtime or authentication"
                     .into(),
@@ -664,22 +694,6 @@ impl SessionController {
             mutate(&mut next).map_err(ErrorInput::source)?;
             store.persist(next)
         })
-    }
-
-    #[cfg(test)]
-    fn mutate_durable_turn<F>(&self, project: &ProjectId, mutate: F) -> Result<(), ErrorInput>
-    where
-        F: FnOnce(&mut SessionStore) -> Result<(), sdable_core::session::SessionError>,
-    {
-        self.with_scope_owned(
-            project,
-            &sdable_core::session::SessionReadScope::Project,
-            |store| {
-                let mut next = store.clone();
-                mutate(&mut next).map_err(ErrorInput::source)?;
-                store.persist(next)
-            },
-        )
     }
 
     pub fn prepare(

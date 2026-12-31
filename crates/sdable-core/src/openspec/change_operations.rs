@@ -347,22 +347,6 @@ pub fn inspect_openspec_change_instructions(
     inspect_openspec_change_instructions_with_gateway(executor, worktree_path, &gateway, &name)
 }
 
-#[cfg(test)]
-pub(super) fn inspect_openspec_change_instructions_with_paths(
-    executor: &dyn CommandExecutor,
-    worktree_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    name: &str,
-) -> Result<serde_json::Value, OpenSpecRuntimeError> {
-    inspect_openspec_change_instructions_with_gateway(
-        executor,
-        worktree_path,
-        &OpenSpecGateway::from_paths(node_command, cli_path)?,
-        name,
-    )
-}
-
 fn inspect_openspec_change_instructions_with_gateway(
     executor: &dyn CommandExecutor,
     worktree_path: &Path,
@@ -444,22 +428,6 @@ fn run_openspec_json(
     Ok(result.value)
 }
 
-#[cfg(test)]
-pub(super) fn inspect_openspec_change_requirements_with_paths(
-    executor: &dyn CommandExecutor,
-    worktree_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    name: &str,
-) -> Result<Vec<OpenSpecRequirementDelta>, OpenSpecRuntimeError> {
-    inspect_openspec_change_requirements_with_gateway(
-        executor,
-        worktree_path,
-        &OpenSpecGateway::from_paths(node_command, cli_path)?,
-        name,
-    )
-}
-
 fn inspect_openspec_change_requirements_with_gateway(
     executor: &dyn CommandExecutor,
     worktree_path: &Path,
@@ -514,23 +482,6 @@ fn inspect_openspec_change_requirements_with_gateway(
         }
     }
     Ok(projected)
-}
-
-#[cfg(test)]
-pub(super) fn validate_openspec_change_with_paths(
-    executor: &dyn CommandExecutor,
-    worktree_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    name: &str,
-) -> Result<OpenSpecValidationResult, OpenSpecRuntimeError> {
-    validate_change_gateway_mode(
-        executor,
-        worktree_path,
-        &OpenSpecGateway::from_paths(node_command, cli_path)?,
-        name,
-        false,
-    )
 }
 
 pub(super) fn validate_change_gateway_mode(
@@ -606,22 +557,6 @@ pub(super) fn validate_change_gateway_mode(
         ));
     }
     Ok(validation)
-}
-
-#[cfg(test)]
-pub(super) fn archive_openspec_change_with_paths(
-    executor: &dyn CommandExecutor,
-    worktree_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    name: &str,
-) -> Result<OpenSpecArchiveResult, OpenSpecRuntimeError> {
-    archive_openspec_change_with_gateway(
-        executor,
-        worktree_path,
-        &OpenSpecGateway::from_paths(node_command, cli_path)?,
-        name,
-    )
 }
 
 fn archive_openspec_change_with_gateway(

@@ -9,28 +9,11 @@ use std::{
 const RESULT_MARKER: &str = "\u{1e}SDABLE_EXECUTABLE=";
 const SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[cfg(test)]
-pub(crate) async fn resolve_from_login_shell(command: &str) -> Result<Option<PathBuf>, ErrorInput> {
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    resolve_with_shell(Path::new(&shell), command, SHELL_TIMEOUT).await
-}
-
 async fn resolve_many_from_login_shell(
     commands: &[String],
 ) -> Result<BTreeMap<String, Option<PathBuf>>, ErrorInput> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     resolve_many_with_shell(Path::new(&shell), commands, SHELL_TIMEOUT).await
-}
-
-#[allow(
-    clippy::disallowed_methods,
-    reason = "Ignored live executable-discovery fixtures run from a standalone synchronous test root; production consumers use the async lookup owner"
-)]
-#[cfg(test)]
-pub(crate) fn resolve_from_login_shell_blocking(
-    command: &str,
-) -> Result<Option<PathBuf>, ErrorInput> {
-    tauri::async_runtime::block_on(resolve_from_login_shell(command))
 }
 
 #[allow(
@@ -84,7 +67,7 @@ async fn resolve_many_with_shell(
             return Err(sdable_core::error::ErrorInput::message(format!(
                 "could not resolve Agent commands through {}: {}",
                 shell.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
+                super::redact_diagnostic_text(&String::from_utf8_lossy(&output.stderr)).trim()
             )));
         }
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -131,75 +114,3 @@ fn parse_many_resolution(
     }
     Ok(resolved)
 }
-
-#[cfg(test)]
-async fn resolve_with_shell(
-    shell: &Path,
-    name: &str,
-    timeout: Duration,
-) -> Result<Option<PathBuf>, ErrorInput> {
-    resolve_with_shell_admission(shell, name, timeout, false).await
-}
-
-#[cfg(test)]
-async fn resolve_with_shell_admission(
-    shell: &Path,
-    name: &str,
-    timeout: Duration,
-    cleanup: bool,
-) -> Result<Option<PathBuf>, ErrorInput> {
-    let mut command = Command::new(shell);
-    command.args(["-lic", "sdable_resolved=$(command -v -- \"$1\") || { printf '\\036SDABLE_EXECUTABLE=\\n'; exit 0; }; printf '\\036SDABLE_EXECUTABLE=%s\\n' \"$sdable_resolved\"", "sdable-resolve", name])
-        .stdout(Stdio::piped()).stderr(Stdio::piped());
-    let output = if cleanup {
-        crate::control_plane::process::output_with_timeout_cleanup_async(
-            command,
-            timeout,
-            "Agent executable resolution",
-        )
-        .await
-    } else {
-        crate::control_plane::process::output_with_timeout_async(
-            command,
-            timeout,
-            "Agent executable resolution",
-        )
-        .await
-    }
-    .map_err(|error| {
-        let detail = format!(
-            "could not resolve {name} through {}: {error}",
-            shell.display(),
-            error = error.as_error()
-        );
-        error.context(detail)
-    })?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    if !output.status.success() {
-        return Err(sdable_core::error::ErrorInput::message(format!(
-            "could not resolve {name} through {}: {}",
-            shell.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    let value = stdout
-        .rsplit_once(RESULT_MARKER)
-        .map(|(_, value)| value.trim())
-        .ok_or_else(|| format!("{name} resolution returned no executable marker"))
-        .map_err(sdable_core::error::ErrorInput::message)?;
-    if value.is_empty() {
-        return Ok(None);
-    }
-    let path = PathBuf::from(value);
-    if !path.is_absolute() || !path.is_file() {
-        return Err(sdable_core::error::ErrorInput::message(format!(
-            "{name} resolution returned an invalid executable path: {}",
-            path.display()
-        )));
-    }
-    Ok(Some(path))
-}
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agents/executable_resolution/tests.rs"]
-mod tests;

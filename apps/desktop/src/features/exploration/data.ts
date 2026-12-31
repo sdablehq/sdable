@@ -171,12 +171,14 @@ export type Catalog = {
   changes: (RelatedChange & { pending: boolean; running: boolean })[];
   conversations: (Pick<Conversation, "id" | "title" | "dispatchOrigin"> & {
     space: string | null;
+    lastTurn?: number | null;
     pending: boolean;
     running: boolean;
   })[];
   experimentSpaces: { experiment: string; space: string }[];
   changeSpaces: { change: string; space: string }[];
   priorSpaces?: { kind: "change" | "experiment"; id: string; space: string }[];
+  spaceSources?: { space: string; session: string }[];
   changeSources?: { change: string; session: string }[];
   experimentChanges: { experiment: string; change: string }[];
   references: { version: string; experiment: string; change: string }[];

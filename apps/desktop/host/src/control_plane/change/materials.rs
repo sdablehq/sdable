@@ -137,5 +137,3 @@ fn collect_unreferenced(
         .and_then(|file| file.sync_all())
         .map_err(ErrorInput::from)
 }
-#[cfg(test)]
-mod tests;

@@ -349,6 +349,3 @@ pub(crate) fn finish_empty_scope(
         sync_directory(directory.parent().ok_or("Invalid removal scope parent")?)
     })())
 }
-
-#[cfg(test)]
-mod tests;

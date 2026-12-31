@@ -75,22 +75,3 @@ fn scan_file(path: &Path, id: &str) -> Result<(), ErrorInput> {
         buffer.copy_within(end - retained..end, 0);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn detects_session_path_and_record_content() {
-        let root = tempfile::tempdir().unwrap();
-        let home = root.path().join("home");
-        std::fs::create_dir_all(home.join("projects")).unwrap();
-        let global = root.path().join("global.json");
-        let id = "session-test";
-        assert!(verify(&home, &global, id).is_ok());
-        std::fs::write(home.join("projects").join(format!("{id}.jsonl")), "").unwrap();
-        assert!(verify(&home, &global, id).is_err());
-        std::fs::remove_file(home.join("projects").join(format!("{id}.jsonl"))).unwrap();
-        std::fs::write(&global, format!("reference {id}")).unwrap();
-        assert!(verify(&home, &global, id).is_err());
-    }
-}

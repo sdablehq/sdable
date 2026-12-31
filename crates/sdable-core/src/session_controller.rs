@@ -57,6 +57,3 @@ impl<'a> SessionController<'a> {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

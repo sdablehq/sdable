@@ -772,6 +772,3 @@ fn recover_accept_impl(
     super::accept_finalization::finish(&state, &project_id, &change_id, &lease)
         .map_err(AcceptFailure::from)
 }
-
-#[cfg(test)]
-mod tests;

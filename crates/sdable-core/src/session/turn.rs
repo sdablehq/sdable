@@ -191,6 +191,9 @@ impl SessionStore {
         }
         if turn.phase != AgentTurnPhase::Dispatched {
             turn.phase = AgentTurnPhase::Dispatched;
+            if let Some(queue) = self.message_queues.get_mut(&turn.session_id) {
+                queue.observe_prompt(turn_id, PromptDelivery::Admitted);
+            }
             turn.revision += 1;
         }
         Ok(turn.clone())
@@ -309,6 +312,12 @@ impl SessionStore {
             if queue.pause_reason != Some(QueuePauseReason::Interrupted) {
                 queue.pause_reason = Some(QueuePauseReason::Interrupted);
             }
+        }
+        if turn.phase == AgentTurnPhase::Accepted
+            && status != AgentTurnStatus::Completed
+            && let Some(queue) = self.message_queues.get_mut(&turn.session_id)
+        {
+            queue.observe_prompt(turn_id, PromptDelivery::NotSent);
         }
         let delivery_state = if status != AgentTurnStatus::Completed
             && matches!(
@@ -452,6 +461,9 @@ impl SessionStore {
         ) {
             return self.finish_turn_unknown_internal(turn_id, error, finished_at_ms);
         }
+        if let Some(queue) = self.message_queues.get_mut(&current.session_id) {
+            queue.observe_prompt(turn_id, PromptDelivery::NotSent);
+        }
         self.finish_turn_internal(
             turn_id,
             AgentTurnStatus::Failed,
@@ -484,30 +496,6 @@ impl SessionStore {
             .cloned()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn reconcile_interrupted_turns_internal(&mut self, finished_at_ms: u64) -> usize {
-        let active_turn_ids = self
-            .turns
-            .values()
-            .filter(|turn| !turn.status.is_terminal())
-            .map(|turn| turn.id.clone())
-            .collect::<Vec<_>>();
-        for turn_id in &active_turn_ids {
-            self.reconcile_turn_after_host_loss_internal(turn_id, finished_at_ms)
-                .expect("active Turn still exists");
-        }
-        active_turn_ids.len()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn reconcile_turn_after_host_loss_internal(
-        &mut self,
-        turn_id: &TurnId,
-        finished_at_ms: u64,
-    ) -> Result<AgentTurn, SessionError> {
-        self.reconcile_turn_after_host_loss_with_error_internal(turn_id, None, finished_at_ms)
-    }
-
     pub(super) fn reconcile_turn_after_host_loss_with_error_internal(
         &mut self,
         turn_id: &TurnId,
@@ -527,6 +515,16 @@ impl SessionStore {
             ParentDeliveryState::Uncertain
         };
         let dispatched = delivery_state != ParentDeliveryState::Pending;
+        if let Some(queue) = self.message_queues.get_mut(&current.session_id) {
+            queue.observe_prompt(
+                turn_id,
+                if dispatched {
+                    PromptDelivery::Unknown
+                } else {
+                    PromptDelivery::NotSent
+                },
+            );
+        }
         let turn = self
             .turns
             .get_mut(turn_id)

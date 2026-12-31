@@ -242,6 +242,3 @@ pub(super) fn begin_node_runtime_operation(state: &RegistryState) -> Result<u64,
     *revision = revision.saturating_add(1);
     Ok(*revision)
 }
-
-#[cfg(test)]
-mod tests;

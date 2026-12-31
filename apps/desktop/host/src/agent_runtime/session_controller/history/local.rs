@@ -83,10 +83,12 @@ impl SessionController {
         turn: &sdable_core::session::TurnId,
         event: &SessionEvent,
         assistant_id: &str,
+        position: Option<sdable_core::session::AgentSteeringPosition>,
     ) -> Result<crate::AgentSteeringBoundary, ErrorInput> {
-        let (boundary, reply) =
+        let (mut boundary, reply) =
             self.history
                 .steering_snapshot(session.as_str(), &event.event_id, assistant_id)?;
+        boundary.position = position;
         if let Some(reply) = reply {
             store.stage_visible_progress(session, turn, reply)?;
         }
@@ -110,7 +112,7 @@ impl SessionController {
         let (before, amount, generation) = {
             let state = cache.lock()?;
             if state.loading
-                || !state.native_windows.is_empty()
+                || state.native_windows.contains_key(&native_pages::key(None))
                 || (!state.local_checked && !state.messages.is_empty())
             {
                 return Ok(());
@@ -148,7 +150,10 @@ impl SessionController {
         };
         let window = self.read_local_history(&project, &id, before, amount)?;
         let mut state = cache.lock()?;
-        if generation != state.generation || state.loading || !state.native_windows.is_empty() {
+        if generation != state.generation
+            || state.loading
+            || state.native_windows.contains_key(&native_pages::key(None))
+        {
             return Ok(());
         }
         install(&mut state, window, before.is_none());
@@ -159,10 +164,7 @@ impl SessionController {
 fn install(state: &mut HistoryState, window: HistoryWindow, first: bool) {
     if first {
         state.local_checked = true;
-        if window.gap {
-            state.status = crate::AgentHistoryStatus::Partial;
-        }
-        if window.earlier > 0 || !window.entries.is_empty() {
+        if window.gap || window.earlier > 0 || !window.entries.is_empty() {
             state.attempted = true;
             state.status = if window.gap {
                 crate::AgentHistoryStatus::Partial
@@ -268,21 +270,27 @@ impl SessionController {
         if state.turn_active && !state.messages.is_empty() {
             return Ok(());
         }
-        let generation = state.generation + 1;
-        *state = HistoryState {
-            generation,
-            turn_active: state.turn_active,
-            matched_input_turn_ids: matched,
-            attempted: true,
-            status: crate::AgentHistoryStatus::Loaded,
-            last_used: Some(Instant::now()),
-            ..HistoryState::default()
-        };
-        install(&mut state, window, true);
+        reopen(&mut state, window, matched, None);
         cache.changed.notify_all();
         Ok(())
     }
 }
 
-#[cfg(test)]
-mod tests;
+pub(super) fn reopen(
+    state: &mut HistoryState,
+    window: HistoryWindow,
+    matched: BTreeSet<String>,
+    after_local: Option<String>,
+) {
+    *state = HistoryState {
+        generation: state.generation + 1,
+        turn_active: state.turn_active,
+        matched_input_turn_ids: matched,
+        after_local,
+        attempted: true,
+        status: crate::AgentHistoryStatus::Loaded,
+        last_used: Some(Instant::now()),
+        ..HistoryState::default()
+    };
+    install(state, window, true);
+}

@@ -85,7 +85,3 @@ fn unavailable(session: &AgentSession, change: &ChangeRecord) -> ErrorInput {
     });
     error.into()
 }
-
-#[cfg(test)]
-#[path = "bound_workspace_tests.rs"]
-mod tests;

@@ -82,6 +82,3 @@ pub(super) fn apply(
         AcpSessionUpdateEffect::ControlOnly
     })
 }
-
-#[cfg(test)]
-mod tests;

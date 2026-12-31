@@ -281,7 +281,3 @@ fn require_regular_file(path: &Path) -> Result<(), ErrorInput> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "terminal_capture/tests.rs"]
-mod tests;

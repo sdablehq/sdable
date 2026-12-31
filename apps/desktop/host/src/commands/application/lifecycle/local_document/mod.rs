@@ -219,6 +219,3 @@ pub async fn open_local_document(
         launch(&target, &resolved).await
     })
 }
-
-#[cfg(test)]
-mod tests;

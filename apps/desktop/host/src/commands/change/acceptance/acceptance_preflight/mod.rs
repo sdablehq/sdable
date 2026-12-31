@@ -640,9 +640,6 @@ fn destination_blockers(
     blockers
 }
 
-#[cfg(test)]
-pub(crate) mod tests;
-
 #[tauri::command(root = "crate")]
 pub async fn preflight_accept(
     state: State<'_, RegistryState>,

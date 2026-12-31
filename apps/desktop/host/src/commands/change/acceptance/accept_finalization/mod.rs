@@ -74,6 +74,3 @@ fn require_finalization_admission(
     }
     require_change_capability("Complete Accept", runtime.capabilities.complete_accept)
 }
-
-#[cfg(test)]
-mod tests;

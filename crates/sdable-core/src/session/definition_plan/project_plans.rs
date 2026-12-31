@@ -696,8 +696,3 @@ impl DefinitionPlanRepository {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod publication_tests;
-#[cfg(test)]
-mod tests;

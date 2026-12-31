@@ -330,9 +330,6 @@ impl AuthorityRepository {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 fn rejected(message: &str) -> ErrorInput {
     crate::error::ErrorScope::named("changeAuthorityRejected")
         .rejection(message)

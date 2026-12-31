@@ -8,10 +8,9 @@
 .agent-intents__defaults { display: grid; gap: var(--space-2); background: var(--color-surface-muted); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: 14px; }
 .agent-intents__subagent-preference { display: grid; gap: var(--space-2); padding: var(--space-3) 0; }
 .agent-intents__subagent-preference > label { font-weight: 600; }
-.agent-intents__subagent-preference > p { margin: 0; color: var(--color-text-muted); }
 .agent-intents__subagent-preference input { accent-color: var(--color-accent-readable); width: min(360px, 100%); }
 .agent-intents__subagent-labels { display: flex; width: min(360px, 100%); justify-content: space-between; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-caption); }
-.intent-selection { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: var(--space-2); }
+.intent-selection { display: flex; align-items: center; min-width: 0; gap: var(--space-2); }
 .intent-selection__warning { display: inline-flex; color: var(--color-warning); }
 .agent-intents__workspace { display: grid; gap: var(--space-4); min-width: 0; }
 .agent-intents__diagram { display: grid; min-width: 0; }
@@ -43,7 +42,6 @@
 
 .agent-intents__node:hover { border-color: var(--color-text-muted); background: var(--color-surface-muted); }
 .agent-intents__node:not(:last-child)::after { content: ""; position: absolute; width: 24px; height: 1px; top: 50%; left: calc(100% + 1px); background: var(--color-border-strong); pointer-events: none; }
-.agent-intents__observation-note { flex-basis: 100%; font-size: var(--font-size-caption); }
 @container (max-width: 660px) {
   .agent-intents__diagram { margin-left: var(--space-2); border-left: 1px solid var(--color-border); padding-left: var(--space-3); }
   .agent-intents__default-anchor { justify-items: start; padding: 0 0 var(--space-2); text-align: left; }
@@ -57,3 +55,15 @@
 .agent-intents__heading { position: sticky; top: 0; z-index: 2; padding: var(--space-3) 0; background: var(--color-surface); }
 
 .agent-intents__read-error { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+
+.agent-intents__resolution {
+  display: grid;
+  gap: var(--space-1);
+  border-inline-start: 2px solid var(--color-accent-readable);
+  padding-inline-start: var(--space-3);
+  font-size: var(--font-size-caption);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  strong { font-size: var(--font-size-body); color: var(--color-text); }
+  > div { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+}

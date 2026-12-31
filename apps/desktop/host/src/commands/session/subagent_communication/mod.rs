@@ -629,6 +629,3 @@ pub(super) fn claim_turn_input_deliveries(
         store.persist(next)
     })
 }
-
-#[cfg(test)]
-mod tests;

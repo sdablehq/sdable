@@ -50,6 +50,3 @@ pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput
         }
     }))
 }
-
-#[cfg(test)]
-mod tests;

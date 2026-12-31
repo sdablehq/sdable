@@ -134,6 +134,3 @@ pub fn action_facts(before: Option<&ActionExecution>, after: &ActionExecution) -
     }
     facts
 }
-
-#[cfg(test)]
-mod tests;

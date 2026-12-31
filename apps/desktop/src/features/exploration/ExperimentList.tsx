@@ -1,4 +1,4 @@
-import { ObjectIcon } from "./WorkObject";
+import { Concept } from "../../components/ui/Concept";
 import { useLayoutEffect, useRef, useState } from "react";
 import { AddIcon, GlobeIcon, LightbulbIcon, TextIcon } from "../../components/ui/icons";
 import { time, type Experiment, type Version, type Space } from "./data";
@@ -87,10 +87,10 @@ export function Experiments({ space, experiments, zh, open, save, retry, unavail
     return (
       <div className="experiment-folder" data-experiment-id={item.id} data-kind={kind} key={item.id}>
         <button className="experiment-open" type="button" disabled={busy} onClick={() => open({ id: item.id })}>
-          <strong title={item.title}><ObjectIcon kind="experiment" /> {item.title}</strong>
+          <strong title={item.title}><Concept display="icon" kind="experiment" /> {item.title}</strong>
           {current && current.title !== item.title && <small title={current.title}>{current.title}</small>}
           {homes.has(item.id) && (
-            <small className="work-associations"><ObjectIcon kind="space" size={13} /> {zh ? "所属空间 · " : "Space · "}{homes.get(item.id)}</small>
+            <small className="work-associations"><Concept display="icon" kind="space" size={13} /> {zh ? "所属空间 · " : "Space · "}{homes.get(item.id)}</small>
           )}
           <span>
             {kind === "web" ? <GlobeIcon /> : kind === "document" ? <TextIcon /> : <LightbulbIcon />}
@@ -180,7 +180,7 @@ export function Experiments({ space, experiments, zh, open, save, retry, unavail
       {failed && <p role="alert">{zh ? "未能新建实验，请重试。" : "Unable to start. Try again."}</p>}
       {!experiments.length && !creating && (
         <p className="experiment-empty">
-          <ObjectIcon kind="experiment" />
+          <Concept display="icon" kind="experiment" />
           {zh ? "还没有实验" : "No experiments yet"}
         </p>
       )}

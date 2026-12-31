@@ -189,6 +189,3 @@ fn failure_detail(checked: usize, unconfirmed: usize, elapsed: Duration) -> Stri
         elapsed.as_millis()
     )
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,8 +1,5 @@
 use super::*;
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn plan_version_for(
     plans: Option<&sdable_core::session::DefinitionPlanRepository>,
     item: &sdable_core::session::SessionInteraction,
@@ -437,6 +434,3 @@ pub(crate) fn withdraw_proposal(
         serde_json::json!({"interactionId":id,"status":"withdrawn"}),
     ))
 }
-
-#[cfg(test)]
-mod reader_tests;

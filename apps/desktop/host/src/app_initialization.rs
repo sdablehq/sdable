@@ -17,20 +17,6 @@ pub(super) fn initialize(
     )
 }
 
-#[cfg(any(
-    feature = "native-acceptance-test-support",
-    feature = "definition-command-test-support"
-))]
-pub(super) fn initialize_at(
-    app: &tauri::AppHandle,
-    startup_diagnostics: &mut Vec<startup::StartupDiagnostic>,
-    opened: application_storage::OpenedApplication,
-    resource_dir: PathBuf,
-    git: Arc<crate::git::Git>,
-) -> Result<RegistryState, crate::response::AppError> {
-    initialize_with_locations(app, startup_diagnostics, opened, Some(resource_dir), git)
-}
-
 fn initialize_with_locations(
     app: &tauri::AppHandle,
     startup_diagnostics: &mut Vec<startup::StartupDiagnostic>,
@@ -155,6 +141,8 @@ fn initialize_with_locations(
             .map_err(sdable_core::error::ErrorInput::message)
     });
     let session_controller = Arc::new(agent_runtime::SessionController::new());
+    #[cfg(target_os = "macos")]
+    session_controller.enable_writer_recovery(&app_data);
     app.manage(crate::commands::session_message_queue::QueueDispatcher::default());
     app.manage(crate::commands::ReadyOperations::default());
     app.manage(crate::commands::WorkRoundAdvances::default());

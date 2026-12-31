@@ -5,9 +5,6 @@ use crate::{
     session::ChangeSessionFacts,
 };
 
-#[cfg(test)]
-use crate::session::SessionSummarySource;
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeListRecord {
@@ -79,16 +76,6 @@ pub struct ChangeListProjection {
 }
 
 impl AuthorityRepository {
-    #[cfg(test)]
-    pub fn change_summaries(
-        &self,
-        project: &ProjectId,
-        ids: &[ChangeId],
-        sessions: &dyn SessionSummarySource,
-    ) -> Result<ChangeSummaryBatch, ErrorInput> {
-        self.change_summaries_in(project, ids, sessions)
-    }
-
     pub fn existing_change_ids(
         &self,
         project: &ProjectId,
@@ -118,29 +105,6 @@ impl AuthorityRepository {
             .map_err(ErrorInput::from)?;
         Ok(present)
     }
-
-    #[cfg(test)]
-    fn change_summaries_in(
-        &self,
-        project: &ProjectId,
-        ids: &[ChangeId],
-        sessions: &dyn SessionSummarySource,
-    ) -> Result<ChangeSummaryBatch, ErrorInput> {
-        if ids.len() > 100 {
-            return Err(ErrorInput::from("Change summary batch exceeds limit"));
-        }
-        let requested: std::collections::BTreeSet<_> = ids.iter().cloned().collect();
-        if requested.is_empty() {
-            return Ok(ChangeSummaryBatch::default());
-        }
-        let tx = crate::project_storage::read_transaction(&self.db).map_err(ErrorInput::from)?;
-        let present = self.existing_change_ids(project, ids)?;
-        let missing = requested.difference(&present).cloned().collect();
-        let present: Vec<_> = present.into_iter().collect();
-        let items = self.change_list_in_transaction(&tx, project, present, sessions)?;
-        tx.commit().map_err(ErrorInput::from)?;
-        Ok(ChangeSummaryBatch { items, missing })
-    }
 }
 
 #[derive(Debug, Default)]
@@ -150,34 +114,6 @@ pub struct ChangeSummaryBatch {
 }
 
 impl AuthorityRepository {
-    #[cfg(test)]
-    pub(super) fn change_list_in_transaction(
-        &self,
-        tx: &rusqlite::Connection,
-        project: &ProjectId,
-        ids: Vec<ChangeId>,
-        sessions: &dyn SessionSummarySource,
-    ) -> Result<Vec<ChangeListProjection>, ErrorInput> {
-        let activity = sessions.read_change_activity(
-            project,
-            &ids,
-            crate::session::ChangeSessionRead::Card,
-        )?;
-        self.change_list_from_activity(tx, project, ids, activity)
-    }
-
-    #[cfg(test)]
-    pub(super) fn change_list_from_activity(
-        &self,
-        tx: &rusqlite::Connection,
-        project: &ProjectId,
-        ids: Vec<ChangeId>,
-        activity: ChangeSessionFacts,
-    ) -> Result<Vec<ChangeListProjection>, ErrorInput> {
-        let facts = super::board_facts::BoardFacts::load(tx, project, &ids)?;
-        self.project_change_list(ids, activity, facts)
-    }
-
     pub(super) fn project_change_list(
         &self,
         ids: Vec<ChangeId>,

@@ -27,19 +27,6 @@ impl AgentAdapter for CursorAdapter {}
 
 mod opencode;
 
-#[cfg(test)]
-pub(super) fn version_output_for_blocking(
-    _definition: &AgentDefinition,
-    executable: &Path,
-    node: &Path,
-) -> Result<String, ErrorInput> {
-    let output = run_probe_blocking(executable, &["--version"], Some(node))?;
-    if !output.status.success() {
-        return Err(probe_command_failure("version", &output, PROBE_TIMEOUT));
-    }
-    Ok(output_text(&output))
-}
-
 pub(crate) fn adapter_chat_capability_implemented(id: &str) -> bool {
     chat_adapter(id).is_some() || agent_definition(id).is_none()
 }
@@ -135,6 +122,7 @@ async fn authentication_probe(
             if id == "cursor" {
                 return parse_cursor_authentication_probe(&text, output.status.success());
             }
+            let text = redact_diagnostic_text(&text);
             if id == "opencode" {
                 let credential_count = output
                     .status
@@ -287,11 +275,12 @@ pub(super) fn parse_cursor_authentication_probe(
             })
             .flatten(),
         detail: (!authenticated).then(|| {
-            value
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or("Cursor account is not authenticated")
-                .to_string()
+            redact_diagnostic_text(
+                value
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Cursor account is not authenticated"),
+            )
         }),
         checked: true,
     }
@@ -539,12 +528,12 @@ pub(super) fn pi_authentication_probe_blocking(
 pub(super) fn parse_pi_available_providers(response: &str) -> Result<BTreeSet<String>, ErrorInput> {
     let value = serde_json::from_str::<Value>(response).map_err(ErrorInput::from)?;
     if value.get("success").and_then(Value::as_bool) != Some(true) {
-        return Err(ErrorInput::message(
+        return Err(ErrorInput::message(redact_diagnostic_text(
             value
                 .get("error")
                 .and_then(Value::as_str)
                 .unwrap_or("Pi rejected the provider-status request"),
-        ));
+        )));
     }
     let models = value
         .pointer("/data/models")
@@ -556,6 +545,3 @@ pub(super) fn parse_pi_available_providers(response: &str) -> Result<BTreeSet<St
         .map(str::to_string)
         .collect())
 }
-
-#[cfg(test)]
-mod authentication_tests;

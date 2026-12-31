@@ -6,9 +6,6 @@ use sdable_core::session::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-#[cfg(test)]
-mod peer_tests;
-
 fn expand_user_text(
     session_id: &SessionId,
     store: &SessionStore,
@@ -666,6 +663,3 @@ fn project_claimed_input(
     event.image_offsets = image_offsets;
     Ok(event)
 }
-
-#[cfg(test)]
-mod tests;

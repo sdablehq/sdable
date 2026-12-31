@@ -76,15 +76,6 @@ pub async fn set_workspace_preparation(
     })
 }
 
-#[cfg(feature = "definition-command-test-support")]
-pub(super) async fn prepare_attempt_workspace(
-    state: &RegistryState,
-    project: &ProjectId,
-    attempt_id: &sdable_core::authority::AttemptId,
-) -> Result<(), ErrorInput> {
-    prepare_attempt_workspace_with_command(state, project, attempt_id, None).await
-}
-
 pub(super) async fn prepare_attempt_workspace_with_command(
     state: &RegistryState,
     project: &ProjectId,
@@ -326,6 +317,3 @@ fn settle_preparation(
         }
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

@@ -135,37 +135,6 @@ pub(super) fn merge_binding(
     true
 }
 
-#[cfg(test)]
-pub(super) fn apply(
-    snapshot: &mut AgentTurnSnapshot,
-    notification: &Value,
-    provider: AcpProviderId,
-) -> Result<bool, ErrorInput> {
-    let Some(update) = notification.pointer("/params/update") else {
-        return Ok(false);
-    };
-    let Some(facts) = NativeFacts::from_update(update, provider)? else {
-        return Ok(false);
-    };
-    apply_facts(snapshot, notification, facts, provider)
-}
-
-#[cfg(test)]
-pub(super) fn observed_update(
-    snapshot: &mut AgentTurnSnapshot,
-    notification: &Value,
-    provider: AcpProviderId,
-) -> Result<AcpStreamUpdate, ErrorInput> {
-    let mut update = acp_updates::apply_acp_session_update_with_capabilities(
-        snapshot,
-        notification,
-        provider,
-        &mut connection_capabilities::ConnectionCapabilities::default(),
-    )?;
-    update.native_changed |= apply(snapshot, notification, provider)?;
-    Ok(update)
-}
-
 pub(super) fn apply_facts(
     snapshot: &mut AgentTurnSnapshot,
     notification: &Value,

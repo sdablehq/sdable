@@ -16,6 +16,7 @@ pub(crate) fn panic_failure_in(
         .map(|s| (*s).to_owned())
         .or_else(|| payload.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "non-string panic payload".into());
+    let detail = crate::runtime_log::host_diagnostics::panic_description(&detail);
     let mut error = scope.message(format!(
         "{detail}; execution outcome may be unknown; do not replay automatically"
     ));

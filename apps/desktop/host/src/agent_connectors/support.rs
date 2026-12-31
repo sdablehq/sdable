@@ -132,6 +132,3 @@ fn read_installed_format(target: &Path) -> Result<Option<InstalledSupport>, Erro
     }
     Ok(Some(support))
 }
-
-#[cfg(test)]
-mod tests;

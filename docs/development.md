@@ -42,15 +42,13 @@ python3 quality/checks/project-layout.py --desktop-upgrade
 
 ## 检查入口
 
-仓库开发命令要求 Node.js 24 或更新版本。维护的源码脚本以 TypeScript 直接执行；随包运行时入口仍为 JavaScript。TypeScript 工程检查的边界见[测试工作台](public/testing-workbench.md#typescript-工程检查)。
+仓库开发命令要求 Node.js 24 或更新版本。维护的源码脚本以 TypeScript 直接执行；随包运行时入口仍为 JavaScript。TypeScript 工程检查的边界见[工程检查](public/testing-workbench.md#typescript-工程检查)。
 
 ```sh
-pnpm install
-pnpm typecheck
-pnpm build
+pnpm install --frozen-lockfile
+cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml
 pnpm check
-pnpm check:release
-pnpm check -- --list
+pnpm build
 ```
 
 `pnpm build` 验证 TypeScript/Vite 打包，不替代原生选择器、视觉动效或真实 App 的运行验收；它只构建 App 与内部 MCP Host。Preview 运行时使用独立构建与打包命令：
@@ -70,7 +68,7 @@ pnpm package:preview
 `SDABLE_PREVIEW_CODE_SIGN_IDENTITY` 指定的 Developer ID 身份，并对发布归档公证。
 App 只有在用户从 Settings 显式安装后才会下载 Preview 运行时。
 
-`pnpm check` 运行快速确定性计划；`pnpm check:release` 运行完整本地发布计划，包括 Core、Runtime、生产构建和 Playwright Preview/Browser 场景。`pnpm check -- <check-id>` 运行单个叶子检查；`pnpm check -- --list` 查看可用计划和检查。需要凭据或原生环境的 live 检查保持为显式叶子，不进入确定性计划。`pnpm package:app` 在打包后运行聚焦的产物检查，核对可执行文件、OpenSpec 资源和 Node/Preview 运行时的刻意缺席；聚合发布权威仍由 `pnpm check:release` 单独执行。
+`pnpm check` 与 `pnpm test:fast` 在当前工作区直接核对架构、类型和发布结构。`pnpm check:release` 还会检查 Rust 构建、旧库迁移、前端和已有应用包，详见[分项命令](../quality/README.md)。发布验收使用对应的候选包，按[实际旅程](plans/golden-journeys.md)单独记录体验和未验证项。
 
 生产 macOS 应用包使用 `pnpm package:app`。锁定的 OpenSpec 包与清单会进入 `Sdable.app` 资源；Node 仍是显式运行时能力，不随包捆绑。`pnpm package:dmg` 是独立安装包路径，依赖宿主 `hdiutil`，必须在能够创建和调整临时镜像的 macOS 发布主机上验证；`.app` 构建成功不证明 DMG 门禁。
 

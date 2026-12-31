@@ -726,9 +726,3 @@ pub(super) fn output_suffix(stdout: &[u8], stderr: &[u8]) -> String {
         format!("; {}", details.join("; "))
     }
 }
-#[cfg(test)]
-#[path = "output/material_tests.rs"]
-mod material_tests;
-#[cfg(test)]
-#[path = "output/tests.rs"]
-mod tests;

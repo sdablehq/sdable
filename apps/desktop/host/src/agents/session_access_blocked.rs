@@ -56,6 +56,3 @@ pub(crate) fn is_expected_session_access_block(error: &ErrorInput) -> bool {
             .as_array()
             .is_some_and(|errors| errors.is_empty())
 }
-
-#[cfg(test)]
-mod tests;

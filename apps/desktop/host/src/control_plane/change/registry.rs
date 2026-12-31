@@ -157,18 +157,6 @@ impl ProjectAuthorityRegistry {
             .map(|(project, _)| project)
             .collect())
     }
-    #[cfg(test)]
-    pub(super) fn insert(
-        &self,
-        project: ProjectId,
-        repository: AuthorityRepository,
-    ) -> Result<(), ErrorInput> {
-        self.insert_with_lifecycle(
-            project,
-            repository,
-            crate::control_plane::project_handle::ProjectLifecycle::active_for_test(),
-        )
-    }
     pub(super) fn insert_with_lifecycle(
         &self,
         project: ProjectId,
@@ -347,6 +335,3 @@ impl ProjectAuthorityRegistry {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

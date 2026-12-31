@@ -439,6 +439,26 @@
       "en-US": "Refresh the Agent catalog failed."
     }
   },
+  "set_agent_launch_settings": {
+    "code": 30535,
+    "domain": "session",
+    "scenario": "set_agent_launch_settings",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法保存 Agent 启动设置。",
+      "en-US": "Could not save Agent launch settings."
+    }
+  },
+  "remove_agent_connector": {
+    "code": 30536,
+    "domain": "session",
+    "scenario": "remove_agent_connector",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法移除 Agent 连接器。",
+      "en-US": "Could not remove the Agent connector."
+    }
+  },
   "set_custom_agents": {
     "code": 30512,
     "domain": "session",

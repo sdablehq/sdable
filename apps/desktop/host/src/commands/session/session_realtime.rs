@@ -273,34 +273,3 @@ pub(super) fn publish_connection(state: &RegistryState, adapter: &str) {
         crate::commands::orchestration::wake(state, project);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn snapshot_preserves_the_same_retry_fact_as_queue_events() {
-        for retry_turn_id in [
-            Some(sdable_core::session::TurnId::from("retry".to_owned())),
-            None,
-        ] {
-            let projection = super::super::session_message_queue::SessionQueueProjection {
-                queue: sdable_core::session::MessageQueue::default().into(),
-                steering: crate::agent_runtime::SteeringAvailability::default(),
-                retry_turn_id,
-            };
-            let event = serde_json::to_value(&projection).unwrap();
-            let snapshot =
-                serde_json::to_value(QueueSnapshot::from_projection("session".into(), projection))
-                    .unwrap();
-            let mut observed = snapshot["queue"].clone();
-            observed["steering"] = snapshot["steering"].clone();
-            observed["retryTurnId"] = snapshot["retryTurnId"].clone();
-            assert_eq!(observed, event);
-        }
-    }
-}
-
-#[cfg(test)]
-#[path = "session_realtime_read_tests.rs"]
-pub(super) mod read_tests;

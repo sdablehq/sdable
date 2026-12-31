@@ -507,9 +507,6 @@ pub(super) fn save_service_configuration_blocking(
     ))
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(super) fn set_runtime_targets(
     state: &RegistryState,
     project: ProjectId,

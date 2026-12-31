@@ -257,39 +257,6 @@ fn persist_governance_facts(
     Ok(())
 }
 
-#[cfg(test)]
-pub(super) fn persist_bootstrap(
-    transaction: &Connection,
-    store: &SessionStore,
-) -> Result<(), SessionError> {
-    transaction
-        .execute_batch(
-            "DELETE FROM command_receipts;
-             DELETE FROM interaction_responses;
-             DELETE FROM session_interactions;
-             DELETE FROM definition_proposals;
-             DELETE FROM pending_parent_deliveries;
-             DELETE FROM pending_delegated_messages;
-             DELETE FROM delegated_facts;
-             DELETE FROM session_anchors;
-             DELETE FROM turns;
-             DELETE FROM pending_delegated_followups;
-             DELETE FROM session_context_changes;
-             DELETE FROM sessions;",
-        )
-        .map_err(persistence)?;
-    persist_delta(transaction, &SessionStore::default(), store)
-}
-
-#[cfg(test)]
-pub(super) fn persist_delta(
-    transaction: &Connection,
-    previous: &SessionStore,
-    next: &SessionStore,
-) -> Result<(), SessionError> {
-    persist_delta_with_receipts(transaction, previous, next, "command_receipts", true)
-}
-
 pub(super) fn validate_project_working_set(
     transaction: &Connection,
     previous: &SessionStore,

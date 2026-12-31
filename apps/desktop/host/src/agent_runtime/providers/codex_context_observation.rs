@@ -7,15 +7,6 @@ use std::collections::BTreeSet;
 
 pub(super) const CAPABILITY: &str = "sdable.dev/codex-context-observation";
 
-#[cfg(test)]
-pub(super) fn begin(
-    capabilities: &Value,
-    session_id: &str,
-    request_id: &str,
-) -> Option<Box<dyn ProviderTurnObservation>> {
-    supported(capabilities).then(|| observation(session_id, request_id))
-}
-
 pub(super) fn supported(capabilities: &Value) -> bool {
     capabilities
         .get("_meta")
@@ -160,6 +151,3 @@ impl CodexContextObservation {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

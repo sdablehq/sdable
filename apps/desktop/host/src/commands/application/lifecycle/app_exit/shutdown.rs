@@ -133,11 +133,6 @@ impl ShutdownBatch {
     ) -> Vec<(String, CloseReport)> {
         self.batch.collect_receipts(follow_late).await
     }
-
-    #[cfg(test)]
-    pub(super) async fn collect(self) -> Vec<(String, CloseReport)> {
-        self.batch.wait_settled().await
-    }
 }
 
 pub(super) fn spawn_supervised_exit<T: Send + 'static>(
@@ -214,6 +209,3 @@ pub(super) fn spawn_supervised_exit<T: Send + 'static>(
             .map_err(ErrorInput::from)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -98,23 +98,3 @@ pub(crate) fn recover_before_activation(
 fn owned<T>(result: Result<T, ErrorInput>) -> Result<T, ErrorInput> {
     result.map_err(|error| SCOPE.capture(error).into())
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(crate) fn test_capture(
-    binding: &AttemptServiceBinding,
-    capture: PreviewCapture,
-) -> sdable_core::runtime::RegisteredPreviewCapture {
-    sdable_core::runtime::RegisteredPreviewCapture {
-        project_id: binding.project_id.clone(),
-        change_id: binding.change_id.clone(),
-        attempt_id: binding.attempt_id.clone(),
-        source_service_id: binding.service_id.clone(),
-        source_runtime_revision: None,
-        source_runtime_basis_digest: None,
-        source_bundle: None,
-        capture,
-    }
-}

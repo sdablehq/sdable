@@ -25,7 +25,6 @@ export function WorkspaceTour({ t, onSkip }: Props) {
     try: t.firstUseGuideExplore,
     ship: t.firstUseGuideDeliver,
     space: t.firstUseGuideSpaces,
-    book: t.firstUseGuideHandbook,
   };
   const selector = section ? `.project-navigation button[data-section="${section}"]` : start;
 

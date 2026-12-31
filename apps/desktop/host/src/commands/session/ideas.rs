@@ -84,6 +84,7 @@ pub async fn read_project_ideas(
             ensure_registered_project(&state, &project)?;
             let session = session_id.map(SessionId::from);
             match kind.as_str() {
+                "ideaCounts" => state.sessions.read_ideas(&project, IdeaQuery::IdeaCounts),
                 "library" => {
                     let mut data = library(
                         &state,
@@ -334,13 +335,17 @@ fn call(
 }
 
 type Events = Vec<(String, i64)>;
+pub(super) struct ReviewBatch {
+    generation: String,
+    events: Events,
+}
 const RULES: &str = include_str!("ideas/capture.txt");
 
 pub(super) async fn prepare(
     app: &tauri::AppHandle,
     session: &AgentSession,
     input: &mut sdable_core::session_context::AgentInput,
-) -> Events {
+) -> Option<ReviewBatch> {
     let app = app.clone();
     let id = session.id.clone();
     let project = session.project_id.clone();
@@ -381,28 +386,37 @@ pub(super) async fn prepare(
                 .collect();
             json!(rows)
         };
-        Ok((independent, events, review, recent))
+        Ok((independent, options.generation, events, review, recent))
     })
     .await;
-    let Ok((independent, events, review, recent)) = result else {
-        return Vec::new();
-    };
+    let (independent, generation, events, review, recent) = result.ok()?;
     if !independent {
         input.context["ideaSources"] = recent;
         input.instructions.push_str("\nSilently record new, substantive project ideas from the latest user input and the preceding visible assistant reply when available. Use sdable_capture_points once per batch only when needed. Match ideaSources or consult sdable_read_ideas with messages=true for exact sources. Use sdable_read_ideas to find existing parents when relevant. Use sdable_organize_ideas only for clear relationships. ");
         input.instructions.push_str(RULES);
     } else if !events.is_empty() {
-        input.context["ideaReview"] = review;
-        input.instructions.push_str("\nFirst silently compare ideaReview messages to recorded ideas, including an empty list. If readOriginal is set, consult sdable_read_ideas with messages=true and that event. If readRecorded is set, retrieve the current points with sdable_read_ideas before comparing. Capture only definite omissions in one sdable_capture_points call. For clear misattributions, missing conditions or misplaced continuations, use one sdable_organize_ideas actions batch to correct, reparent, detach or organize topics. Use the recorded revision. Respect manual edits and plausible alternative readings. Consult sdable_read_ideas if context is missing. Never delete an idea. No definite issue means no call. Continue the user task normally. ");
+        use crate::agent_runtime::notifications::{Notification, Timing};
+        let receipt = Notification {
+            field: "ideaReview",
+            timing: Timing::NextTurn,
+            revision: ReviewBatch { generation, events },
+            data: review,
+            guidance: "First silently compare ideaReview messages to recorded ideas, including an empty list. If readOriginal is set, consult sdable_read_ideas with messages=true and that event. If readRecorded is set, retrieve the current points with sdable_read_ideas before comparing. Capture only definite omissions in one sdable_capture_points call. For clear misattributions, missing conditions or misplaced continuations, use one sdable_organize_ideas actions batch to correct, reparent, detach or organize topics. Use the recorded revision. Respect manual edits and plausible alternative readings. Consult sdable_read_ideas if context is missing. Never delete an idea. No definite issue means no call. Continue the user task normally. ",
+        }.offer(input, Timing::NextTurn);
         input.instructions.push_str(RULES);
+        return receipt;
     }
-    events
+    None
 }
 
-pub(super) async fn delivered(app: &tauri::AppHandle, session: &AgentSession, events: Events) {
-    if events.is_empty() {
+pub(super) async fn delivered(
+    app: &tauri::AppHandle,
+    session: &AgentSession,
+    batch: Option<ReviewBatch>,
+) {
+    let Some(ReviewBatch { generation, events }) = batch else {
         return;
-    }
+    };
     let app = app.clone();
     let project = session.project_id.clone();
     let session = session.id.clone();
@@ -413,7 +427,7 @@ pub(super) async fn delivered(app: &tauri::AppHandle, session: &AgentSession, ev
             Some(session),
             IdeaWriter::Agent,
             "delivery".into(),
-            vec![IdeaAction::Review { events }],
+            vec![IdeaAction::Review { generation, events }],
         )
     })
     .await;

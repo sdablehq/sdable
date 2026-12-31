@@ -6,7 +6,6 @@ import { ObserveOptions } from "./ObserveOptions";
 import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { IconButton } from "../../components/ui/IconButton";
-import { SourceExplanation } from "../../components/ui/SourceExplanation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { DeleteIcon, AddIcon, WarningIcon } from "../../components/ui/icons";
 import { agentIntentCopy } from "../../i18n/agentIntentCopy";
@@ -20,7 +19,7 @@ import "../../styles/agent-intents.scss";
 import { intents, allowsSubagents, blank, input, saveInput, fromProjection, editSelection, executableIntent, configurationSignature, type Row } from "./agentIntentDraft";
 const subagentPreferences = ["cost", "balanced", "capability"] as const;
 
-type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; projectId?: string | undefined; onRetryModels: (agent: string) => void; onEnsureModels?: (agent: string) => Promise<void> | void; onLoadModelParameters?: (agent: string, model: string) => void };
+type Props = { historical?: boolean; onRepair?: (adapter: string, returnTo: HTMLElement) => void; state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; projectId?: string | undefined; onRetryModels: (agent: string) => void; onEnsureModels?: (agent: string) => Promise<void> | void; onLoadModelParameters?: (agent: string, model: string) => void };
 
 type IntentSelectionLike = { agent: string; model: string; reasoningEffort: string | null; serviceTier: string | null };
 
@@ -42,7 +41,7 @@ function intentBranch(index: number, count: number) {
   return `M400 0 V12 Q400 18 ${400 + direction * 6} 18 H${x - direction * 6} Q${x} 18 ${x} 24 V46`;
 }
 
-export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRetryModels, onEnsureModels, onLoadModelParameters }: Props) {
+export function AgentIntentsPanel({ historical, onRepair, state, metadata, locale, t, projectId, onRetryModels, onEnsureModels, onLoadModelParameters }: Props) {
   const copy = agentIntentCopy[locale];
   const [draft, setDraft] = useState<ReturnType<typeof fromProjection> | null>(null);
   const [revision, setRevision] = useState<string | null>(null);
@@ -93,8 +92,6 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
   const conflict = Boolean(projection && dirty && revision !== projection.configuration.revision);
   const draftDefault = draft?.rows.find(row => row.agent && row.model) ?? null;
   const draftDefaultSummary = intentSelectionSummary(draftDefault, metadata, copy, t);
-  const savedDefault = projection?.configuration.defaultSelections.find(row => row.agent && row.model) ?? projection?.configuration.defaultSelections[0] ?? null;
-  const savedDefaultSummary = intentSelectionSummary(savedDefault, metadata, copy, t);
   const save = async () => {
     if (!draft || !valid || revision === null) return;
     const savedSelection = (intent: AgentIntent, row: Row) => {
@@ -134,11 +131,17 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
     {executable && row.agent && (permissionModes.length > 0
       ? <AgentPermissionSelection value={row.managedExecutionPermission} supportedModes={permissionModes} label={t.agentPermissionMode} requestApprovalLabel={t.agentPermissionRequestApproval} approveForMeLabel={t.agentPermissionApproveForMe} fullAccessLabel={t.agentPermissionFullAccess} disabled={state.saving} onChange={value => update(editSelection(row, { managedExecutionPermission: value }, row.runtimeFingerprint))} />
       : <p role="status">{copy.managedExecutionPermissionUnavailable}</p>)}
-    {status?.state === "unavailable" && <><span className="intent-selection__warning" title={copy.unavailable} role="img" aria-label={copy.unavailable}><WarningIcon size={16} /></span><SourceExplanation text={status.reason} locale={locale} /></>}
+    {status?.state === "unavailable" && <span className="intent-selection__warning" title={copy.unavailable} role="img" aria-label={copy.unavailable}><WarningIcon size={16} /></span>}
     {status && (status.state === "unknown" || status.state === "checking") && <small role="status">{status.state === "checking" ? copy.checking : copy.unknown}</small>}
   </div>;
   };
   const saveButton = <ActionButton purpose="advance" disabled={!dirty || !valid || revision === null || state.saving || conflict} onClick={() => void save()}>{copy.save}</ActionButton>;
+  const resolution = projection?.resolutions?.[selected];
+  const historicalResult = Boolean(historical || state.readError || projection?.connectionError);
+  const current = !historicalResult && (projection?.connectionRevision === undefined || projection.connectionRevision === metadata.configurationRevision);
+  const effective = current ? intentSelectionSummary(resolution?.selection, metadata, copy, t) : null;
+  const pendingLabel = historicalResult ? copy.unknown : copy.checking;
+  const explicit = Boolean(projection?.configuration.intents[selected]?.selection);
   const loadingError = state.readError ?? state.saveError;
   if (!draft) return <section className="agent-intents"><header className="agent-intents__heading"><h3>{copy.title}</h3>{saveButton}</header>{loadingError ? <ErrorProjection error={loadingError} locale={locale} compact /> : <p role="status">{copy.checking}</p>}<ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></section>;
   return <section className="agent-intents" aria-label={copy.title}>
@@ -155,7 +158,6 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
     </div>
     <div className="agent-intents__subagent-preference">
       <label htmlFor="subagent-model-preference">{copy.subagentPreference}</label>
-      <p>{copy.subagentPreferenceDescription}</p>
       <input id="subagent-model-preference" type="range" min="0" max="2" step="1" list="subagent-model-preference-marks" value={subagentPreferences.indexOf(draft.subagentModelPreference)} disabled={state.saving} onChange={(event) => { const preference = subagentPreferences[Number(event.target.value)]; if (preference !== undefined) change({ ...draft, subagentModelPreference: preference }); }} aria-valuetext={copy.subagentPreferenceOptions[draft.subagentModelPreference]} />
       <datalist id="subagent-model-preference-marks"><option value="0" /><option value="1" /><option value="2" /></datalist>
       <div className="agent-intents__subagent-labels">{(["cost", "balanced", "capability"] as const).map((value) => <span key={value}>{copy.subagentPreferenceOptions[value]}</span>)}</div>
@@ -177,7 +179,8 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
           const selection = draft.nodes[intent].selection;
           const primary = intent === "observe" && !draft.observation.independent;
           const mode = primary ? (locale === "zh-CN" ? "当前 Agent" : "Primary agent") : selection ? copy.custom : copy.inherit;
-          const effective = primary ? null : intent === "observe" ? observationTarget : selection ?? draftDefault;
+          const saved = projection?.resolutions?.[intent];
+          const effective = primary ? null : dirty || !saved ? (intent === "observe" ? observationTarget : selection ?? draftDefault) : current ? saved.selection : null;
           const summary = intentSelectionSummary(effective, metadata, copy, t);
           return <button type="button" role="tab" id={`intent-tab-${intent}`} key={intent} ref={node => { buttons.current[intent] = node; }} className={`agent-intents__node${!selection ? " is-inherited" : ""}${selected === intent ? " is-active" : ""}`} data-inherit={selection === null} aria-selected={selected === intent} aria-label={primary ? `Observe ${mode}` : selection ? `${copy.labels[intent]} ${copy.custom}${summary ? ` ${summary.text}` : ""}` : `${copy.labels[intent]} ${copy.inherit}`} aria-describedby={summary ? `intent-summary-${intent}` : undefined} tabIndex={focused === intent ? 0 : -1} aria-controls={`intent-editor-${intent}`} onFocus={() => setFocused(intent)} onKeyDown={event => {
             const offset = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
@@ -186,7 +189,7 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
           }} onClick={() => { setSelected(intent); setFocused(intent); }}>
             <strong>{copy.labels[intent]}</strong>
             <small className={`agent-intents__node-mode${selection ? " is-custom" : ""}`}>{mode}</small>
-            {!primary && <div className="agent-intents__summary" id={`intent-summary-${intent}`}>{summary ? <><span>{summary.agent}</span><span>{summary.model}</span>{summary.options && <small>{summary.options}</small>}</> : <span>{intent === "observe" ? copy.unavailable : copy.empty}</span>}</div>}
+            {!primary && <div className="agent-intents__summary" id={`intent-summary-${intent}`}>{summary ? <><span>{summary.agent}</span><span>{summary.model}</span>{summary.options && <small>{summary.options}</small>}</> : <span>{!current ? pendingLabel : !dirty && saved?.rejections?.length ? copy.blocked : intent === "observe" ? copy.unavailable : copy.empty}</span>}</div>}
           </button>;
         })}
       </nav>
@@ -201,10 +204,27 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
               } else change({ ...draft, observation });
             }} />}
           {(intent !== "observe" || draft.observation.independent) && <>
+          {selected === intent && resolution && <div className="agent-intents__resolution" aria-live="polite">
+            {!current
+              ? <strong>{pendingLabel}</strong>
+              : <>
+                <strong>{effective?.text ?? (resolution.rejections?.length || projection?.configuration.defaultSelections.length ? copy.blocked : copy.empty)}</strong>
+                {resolution.rejections?.map((rejection, index) => {
+                  const definition = metadata.definitions.find(candidate => candidate.adapter === rejection.agent);
+                  return <div key={index}>
+                    <span>{explicit ? copy.blocked : copy.skipped} · {definition?.name ?? rejection.agent} · {rejection.model} · {copy.reasons[rejection.reason]}</span>
+                    {onRepair && definition && <ActionButton purpose="assist" onClick={event => {
+                      const panel = event.currentTarget.closest<HTMLElement>('[role="tabpanel"]');
+                      if (panel) onRepair(rejection.agent, panel);
+                    }}>{copy.repair}</ActionButton>}
+                  </div>;
+                })}
+              </>}
+          </div>}
           <label className="agent-intents__inherit"><input type="checkbox" checked={!draft.nodes[intent].selection} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: event.target.checked ? null : blank() } } })} />{copy.inherit}</label>
           {draft.nodes[intent].selection && rowControl(draft.nodes[intent].selection!, next => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: next } } }), executableIntent(intent), draft.nodes[intent].selection?.saved ? projection?.intentStatuses[intent] : undefined)}
           {intent === "observe" && observeUnavailable && <p className="agent-intents__notice" role="status">
-            {locale === "zh-CN" ? "请选择已连接、支持请求批准的 Agent。独立观察不会使用完全访问权限。" : "Choose a connected agent that supports approval requests. Observe never runs with full access."}
+            {locale === "zh-CN" ? "无可用的请求批准连接" : "No available connection with approval requests"}
           </p>}
           {allowsSubagents(intent) && <label><input type="checkbox" checked={draft.nodes[intent].preferSubagents} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], preferSubagents: event.target.checked } } })} />{copy.preferSubagents}</label>}
           {intent === "execute" && <fieldset className="agent-intents__worker-continuation"><legend>{copy.workerContinuation}</legend>
@@ -219,7 +239,7 @@ export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRet
     </div>
     {dirty && !valid && <p className="agent-intents__notice">{copy.incomplete}</p>}
     {state.readError && <div className="agent-intents__read-error"><ErrorProjection error={state.readError} locale={locale} compact /><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></div>}
-    {state.saveError && <><ErrorProjection error={state.saveError} locale={locale} compact /><p className="agent-intents__effective" role="status">{copy.saveFailedEffective(savedDefaultSummary?.text ?? copy.empty)}</p><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></>}
+    {state.saveError && <><ErrorProjection error={state.saveError} locale={locale} compact /><p className="agent-intents__effective" role="status">{copy.saveFailedEffective(!current ? pendingLabel : effective?.text ?? (resolution?.rejections?.length ? copy.blocked : copy.empty))}</p><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></>}
     {conflict && <div role="alert"><p>{copy.conflict}</p><ActionButton purpose="assist" onClick={() => { setDraft(fromProjection(projection!)); setRevision(projection!.configuration.revision); setBaseline(configurationSignature(fromProjection(projection!))); }}>{copy.reload}</ActionButton></div>}
   </section>;
 }

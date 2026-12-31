@@ -6,9 +6,9 @@ import type { SessionSpace } from "../../types/session";
 import type { Work, WorkTarget } from "../exploration/work";
 import { workSections } from "./workSections";
 
-export const sections = ["home", ...workSections, "book"] as const;
+export const sections = ["home", ...workSections] as const;
 export type Section = (typeof sections)[number];
-export type DeskRoot = Section | "settings";
+export type DeskRoot = Section | "settings" | "book";
 
 export type WorkspacePlace =
   | { view: "detail" | "preview"; change: string; returnTo: ChangeListPage }
@@ -16,8 +16,7 @@ export type WorkspacePlace =
 type Place =
   | WorkspacePlace
   | { view: "work"; target: WorkTarget }
-  | { view: ChangeListPage }
-  | { view: "handbook"; panel: "specs" | "principles" };
+  | { view: ChangeListPage };
 
 type Props = {
   project: string;
@@ -25,18 +24,17 @@ type Props = {
   work: Work | undefined;
   exploring: boolean;
   openChangeList: (view: ChangeListPage) => void;
-  book: (panel: "specs" | "principles") => void;
   resume: ((place: WorkspacePlace) => boolean) | undefined;
 };
 
-function sectionForWork(target: WorkTarget): Section {
+function sectionForWork(target: WorkTarget): DeskRoot {
   if (target.space) return "space";
   switch (target.shelf) {
+    case "profiles":
     case "guide":
       return "book";
     case "sky":
     case "all":
-    case "profiles":
     case "archived":
       return "space";
     case "trials":
@@ -71,7 +69,6 @@ export function useDeskLocation({
   work,
   exploring,
   openChangeList,
-  book,
   resume,
 }: Props) {
   const { view, returnTo = "board" } = useWorkspaceValue(project, (state) => state.route);
@@ -81,24 +78,21 @@ export function useDeskLocation({
   const history = useRef<Partial<Record<Section, Place>>>({});
 
   useLayoutEffect(() => {
-    if (active === "settings") return;
+    if (active === "settings" || active === "book") return;
     if (exploring && current) history.current[active] = { view: "work", target: current };
     else if (view === "creation") history.current[active] = { view };
     else if ((view === "detail" || view === "preview") && change) history.current[active] = { view, change, returnTo };
-    else if (area === "principles" || area === "specs") history.current.book = { view: "handbook", panel: area };
     else if (isChangeListPage(view)) history.current.ship = { view };
   }, [active, area, change, current, exploring, returnTo, view]);
 
   function enter(section: Section) {
-    const place = history.current[section];
+    const place = active !== section && (section === "space" || section === "ship") ? history.current[section] : undefined;
     if (place) {
       switch (place.view) {
         case "board":
         case "allChanges":
         case "cancelled":
           return openChangeList(place.view);
-        case "handbook":
-          return book(place.panel);
         case "work":
           if (work) return work.go(availableTarget(place.target, work));
           break;
@@ -110,13 +104,13 @@ export function useDeskLocation({
       case "home":
         return work?.go({ shelf: "recent" });
       case "try":
-        return work?.go({ shelf: "trials" });
-      case "space":
-        return work?.go({ shelf: "sky" });
+        return work?.go({ shelf: "artifacts" });
+      case "space": {
+        const first = work?.index.spaces.find(s => !s.archived);
+        return work?.go(first ? { shelf: "sky", space: first.id } : { shelf: "sky" });
+      }
       case "ship":
         return openChangeList("board");
-      case "book":
-        return book("principles");
     }
   }
 

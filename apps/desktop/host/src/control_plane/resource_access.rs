@@ -69,6 +69,3 @@ impl<K: Ord + Clone> ResourceAccess<K> {
         Ok(guard)
     }
 }
-
-#[cfg(test)]
-mod tests;

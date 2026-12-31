@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { ArrowLeftIcon, ChevronDownIcon, ProjectBoxIcon } from "../../components/ui/icons";
@@ -9,6 +9,7 @@ import "./project-access.scss";
 type Props = {
   project: Project;
   compact: boolean;
+  children?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReturn: () => void;
@@ -19,7 +20,7 @@ export function ProjectAccessLabel({ name }: { name: string }) {
   return <><span>{name}</span><ChevronDownIcon size={14} aria-hidden="true" /></>;
 }
 
-export function ProjectAccessMenu({ project, compact, open, onOpenChange, onReturn, t }: Props) {
+export function ProjectAccessMenu({ children, project, compact, open, onOpenChange, onReturn, t }: Props) {
   const popup = usePopupContainer();
   const popupRef = useRef<HTMLDivElement>(null);
   return <Popover.Root modal={false} open={open} onOpenChange={onOpenChange}>
@@ -47,6 +48,7 @@ export function ProjectAccessMenu({ project, compact, open, onOpenChange, onRetu
             <strong translate="no" dir="auto">{project.name}</strong>
           </div>
           <Popover.Description className="project-access-menu__path" translate="no" dir="ltr">{project.sourcePath}</Popover.Description>
+          {children}
           <button type="button" className="project-access-menu__return" onClick={() => { onOpenChange(false); onReturn(); }}>
             <ArrowLeftIcon size={15} aria-hidden="true" />
             <span>{t.backToProjects}</span>

@@ -83,14 +83,20 @@ fn initial_turn_inputs_are_pre_dispatch(
     let queue = store
         .message_queue(session_id)
         .map_err(sdable_core::error::ErrorInput::message)?;
+    let suspended_before_admission = |id: &TurnId, state: QueueMessageState| {
+        state == QueueMessageState::Suspended
+            && store.turn(id).is_none()
+            && store.queued_message_source(session_id, id) == SessionMessageSource::Composer
+    };
     let queue_is_pre_dispatch = queue.messages.iter().all(|message| {
         matches!(
             message.state,
             QueueMessageState::Pending
                 | QueueMessageState::Dispatching
                 | QueueMessageState::Removed
-        ) || (accepted_first_turn_id == Some(&message.turn_id)
-            && message.state == QueueMessageState::Dispatched)
+        ) || suspended_before_admission(&message.turn_id, message.state)
+            || (accepted_first_turn_id == Some(&message.turn_id)
+                && message.state == QueueMessageState::Dispatched)
     });
     let anchors = store.anchors_for_session(session_id);
     let anchors_are_pre_dispatch = anchors.iter().all(|anchor| {
@@ -129,10 +135,10 @@ fn initial_turn_inputs_are_pre_dispatch(
             || (anchor.source == Some(SessionMessageSource::Composer)
                 && queue.messages.iter().any(|message| {
                     message.turn_id == *turn_id
-                        && matches!(
+                        && (matches!(
                             message.state,
                             QueueMessageState::Pending | QueueMessageState::Dispatching
-                        )
+                        ) || suspended_before_admission(turn_id, message.state))
                 }))
     });
     Ok(queue_is_pre_dispatch && anchors_are_pre_dispatch)
@@ -193,6 +199,3 @@ pub(super) fn history_status(
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

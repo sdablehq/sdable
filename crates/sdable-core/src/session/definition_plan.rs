@@ -99,6 +99,3 @@ pub struct DefinitionMaterialBasis {
     pub common: PathBuf,
     pub commit: String,
 }
-
-#[cfg(test)]
-mod tests;

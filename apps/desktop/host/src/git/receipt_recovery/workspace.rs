@@ -139,11 +139,7 @@ impl Git {
         let operation = self.session().read();
         if source != git.source_path
             || common != git.common_dir
-            || operation
-                .required_git_path(&source, &["rev-parse", "--show-toplevel"])?
-                .canonicalize()
-                .map_err(cleanup_read_failure)?
-                != source
+            || operation.repository_path(&source, worktree_git::query::Directory::Root)? != source
             || operation.git_common_directory(&source)? != common
             || workspace_path(&source, &git.workspace_id)? != git.path
             || workspace_branch(&git.workspace_id)? != git.branch

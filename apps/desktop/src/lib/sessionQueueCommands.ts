@@ -3,7 +3,7 @@ import type { MessageAdmissionResult, SessionMessageInput } from "../types/sessi
 import type { SessionRealtimeSnapshot, SteeringAvailability } from "../types/sessionRealtime";
 
 export type { MessageAdmissionResult, SessionMessageInput } from "../types/sessionMessage";
-export type QueuedSessionMessage = { turnId: string; transcriptSequence?: number; revision: number; input: SessionMessageInput; state: "pending" | "suspended" | "dispatching" | "steering" | "uncertain" | "dispatched" | "removed" };
+export type QueuedSessionMessage = { turnId: string; promptDelivery?: "notSent" | "admitted" | "accepted" | "rejected" | "unknown"; transcriptSequence?: number; revision: number; input: SessionMessageInput; state: "pending" | "suspended" | "dispatching" | "steering" | "uncertain" | "dispatched" | "removed" };
 export type SessionMessageQueue = { pauseReason?: "interrupted" | "failed" | "recovered" | "turnEnded" | "uncertain" | null; retryTurnId?: string | null; steering?: SteeringAvailability; paused: boolean; error: string | null; messages: QueuedSessionMessage[] };
 export async function enqueueSessionMessage(sessionId: string, turnId: string, input: SessionMessageInput): Promise<MessageAdmissionResult> {
   const { structured, ...message } = input;

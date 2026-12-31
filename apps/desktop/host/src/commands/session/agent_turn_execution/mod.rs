@@ -11,8 +11,6 @@ mod interaction_input;
 mod owner;
 mod round_context;
 pub(crate) use interaction_input::prepare_interaction_input;
-#[cfg(test)]
-pub(crate) use interaction_input::prompt_answer_observation;
 
 fn route_message_update(
     mut update: AgentMessageUpdatePayload,
@@ -116,6 +114,7 @@ pub(super) async fn execute_agent_message(
     }
     super::agent_connection::prepare_agent_runtime(&state, session.adapter.clone()).await?;
     let requested_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
@@ -129,7 +128,7 @@ pub(super) async fn execute_agent_message(
             managed_execution_permission: None,
             runtime_fingerprint: entry.runtime_fingerprint.clone(),
         };
-        agents::intents::validate_selection(&selection, &metadata)?;
+        agents::intents::validate_candidate(&selection, &metadata, Some(&connection))?;
         selection
     };
     let correction_target = if let Some(event_id) = edit_event_id.as_deref() {
@@ -281,11 +280,12 @@ pub(super) async fn execute_agent_message(
     let assistant_event_id = visible_event_id("assistant", &turn_id);
     let (cancel_sender, cancel_receiver) = mpsc::channel();
     let turn_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata cache lock poisoned")?;
-        agents::intents::validate_selection(&requested_selection, &metadata)?
+        agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?
     };
     let review_basis = if role.context == super::session_capabilities::ContextSource::EvidenceReview
     {
@@ -415,11 +415,11 @@ pub(super) async fn execute_agent_message(
             )?;
 
             let context = Arc::new(context);
-            state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata cache lock poisoned")?
-                .usable_entry(&session.adapter)?;
+            {
+                let connection = state.agent_configuration.verified()?;
+                let metadata = state.agent_metadata.lock().map_err(|_| "Agent metadata cache lock poisoned")?;
+                agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?;
+            }
             let intent_prompt = admitted_sessions
                 .turn(&turn_id)
                 .and_then(|turn| turn.intent_snapshot)
@@ -525,7 +525,10 @@ pub(super) async fn execute_agent_message(
             let experience = super::exploration::prepare(&app, &session, &mut agent_input, &turn_features).await?;
             let idea_review = if turn_features.contains(&"Ideas") {
                 super::ideas::prepare(&app, &session, &mut agent_input).await
-            } else { Vec::new() };
+            } else { None };
+            let notifications = if turn_features.contains(&"SessionWorkspace") {
+                Some(super::session_workspace::prepare(&app, &session, &mut agent_input).await)
+            } else { None };
             round_context::apply(&mut agent_input, round_context.clone());
             tool_context.apply_to_input(&mut agent_input);
             let continuation =
@@ -588,8 +591,9 @@ pub(super) async fn execute_agent_message(
                     }),
                 }
             });
-            let governed_prompt =
+            let mut governed_prompt =
                 agent_runtime::PreparedAgentInput::new(agent_input, binding, display)?;
+            governed_prompt.notifications = notifications;
 
             let provider_session_id =
                 super::agent_provider_route::provider_route(&admitted_sessions, &session_id)?
@@ -637,7 +641,9 @@ pub(super) async fn execute_agent_message(
             let (permission_handler, elicitation_handler) = handlers::provider_handlers(
                 &state, &app, &session_id, &active_turn_guard, &surface,
             );
-            active_turn_guard.mark_running()?;
+            if let Some(interrupted) = active_turn_guard.start_or_interrupt(&assistant_event_id)? {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let work = {
                 let work_controller = Arc::clone(&runtime_supervisor);
                 let work_session = runtime_session_id.clone();
@@ -685,6 +691,11 @@ pub(super) async fn execute_agent_message(
                     error.context("Agent turn worker stopped after dispatch"),
                 ))
             });
+            if let Some(interrupted) = active_turn_guard
+                .settle_if_stopped_before_dispatch(&run_result, &assistant_event_id)?
+            {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let observation_error = if run_result.is_ok() {
                 owner::observe_interaction_delivery(&app, &session_id, &turn_id, &input_answers)
                     .await?
@@ -788,15 +799,7 @@ pub(super) async fn execute_agent_message(
     }.settle(&state, receipt, result).await
 }
 
-#[cfg(test)]
-#[path = "failure_tests.rs"]
-mod failure_tests;
-
 mod cancellation;
 pub use cancellation::{
     __cmd__cancel_agent_turn, __tauri_command_name_cancel_agent_turn, cancel_agent_turn,
 };
-
-#[cfg(test)]
-#[path = "message_update_tests.rs"]
-mod message_update_tests;

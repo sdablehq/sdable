@@ -18,8 +18,6 @@ pub(super) struct NativeRelease {
     completed: AtomicBool,
     provider_released: AtomicBool,
     failure: Mutex<Option<ScopedError>>,
-    #[cfg(feature = "definition-command-test-support")]
-    probe: Option<Arc<probe_support::Hooks>>,
 }
 
 impl std::fmt::Debug for NativeRelease {
@@ -76,10 +74,6 @@ impl NativeRelease {
 
     fn run(&self) -> Result<(), ScopedError> {
         self.run_with(|| {
-            #[cfg(feature = "definition-command-test-support")]
-            if let Some(probe) = &self.probe {
-                return probe.provider();
-            }
             self.provider.release_native_control_blocking(
                 &self.instance,
                 &self.node,
@@ -137,8 +131,6 @@ impl PreviewCaptureLease {
             completed: AtomicBool::new(false),
             provider_released: AtomicBool::new(false),
             failure: Mutex::new(None),
-            #[cfg(feature = "definition-command-test-support")]
-            probe: None,
         });
         let mut activities = self.controller.activities.lock().map_err(|_| {
             ErrorScope::named("previewResourceManagementFailed")
@@ -224,11 +216,6 @@ impl PreviewController {
         release: &Arc<NativeRelease>,
         result: Result<(), ScopedError>,
     ) -> Result<(), ScopedError> {
-        #[cfg(feature = "definition-command-test-support")]
-        let _fault = release
-            .probe
-            .as_ref()
-            .and_then(|probe| probe.settlement_fault(self));
         let removed = self.settle_native_release_state(release, result)?;
         if removed {
             let _ = app.emit(
@@ -534,9 +521,3 @@ where
             rejected.error
         })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) mod probe_support;

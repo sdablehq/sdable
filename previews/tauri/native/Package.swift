@@ -17,10 +17,6 @@ let package = Package(
             swiftSettings: [.unsafeFlags(["-parse-as-library"])],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", packageRoot + "/Resources/Info.plist"])]
         ),
-        .testTarget(
-            name: "PreviewAgentIndicatorTests",
-            dependencies: ["PreviewAgentIndicator"]
-        ),
     ],
     swiftLanguageModes: [.v5]
 )

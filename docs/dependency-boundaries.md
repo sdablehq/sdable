@@ -15,9 +15,9 @@ Core 与 Host 都含多种职责，包的声明与内部模块的声明分别核
 1. 在清单中用仓库相对目录声明 Rust crate 或 TS 包。Rust crate 要加入根 Cargo 工作区。新包没有本地依赖时也要写明层级。
 2. Core 与 Host 的 `src` 顶层模块分别登记为 `core/<模块>` 和 `host/<模块>`。前端 `apps/desktop/src` 登记为 `ui/<模块>`，其中每个功能目录单独登记为 `ui/features/<领域>`。普通子目录继承所属模块。独立子领域在清单中登记更具体的路径，例如 `core/session/history/exploration`。[归属函数](../quality/checks/dependency-policy.ts)取最长匹配路径，子领域与父层之间的两个方向都需显式许可。
 3. 列出最小直接依赖，并核对反向调用是否必要。例如 `core/experiment` 只使用 `core/error` 和 `crates/material-bundle`。直接导入 `crate::authority::AttemptId` 会报告源文件、来源范围、目标范围和导入路径。
-4. 遇到越层依赖时先拆出可独立验证的机制，再由领域提供输入并处理结果。检查器不读取文件或符号豁免清单。涉及同层依赖时也应说明为什么需要它，并补一个越界时会失败的例子。
+4. 遇到越层依赖时先拆出可独立验证的机制，再由领域提供输入并处理结果。检查器不读取文件或符号豁免清单。涉及同层依赖时也应说明为什么需要它，并核对检查器能识别反向越界。
 
-Git 的 LFS 传输复用 Host HTTP 客户端的证书和主机名校验，允许 `host/git` 依赖 `host/application_http`。对象地址、授权范围和重试由 Git 模块检查。HTTP 客户端不能反向读取仓库或会话，反向导入由[依赖边界测试](../quality/cases/scripts/dependency-boundary.vitest.test.ts)拒绝。
+Git 的 LFS 传输复用 Host HTTP 客户端的证书和主机名校验，允许 `host/git` 依赖 `host/application_http`。对象地址、授权范围和重试由 Git 模块检查。HTTP 客户端不能反向读取仓库或会话，反向导入由[依赖检查器](../quality/checks/check-dependency-boundary.ts)拒绝。
 
 桌面端的品牌组件和项目列表直接读取同一份[品牌图形参数与配色](../assets/brand/lockup.ts)。品牌资源包独立于桌面应用，不能反向导入界面组件。
 
@@ -37,20 +37,14 @@ Git 的 LFS 传输复用 Host HTTP 客户端的证书和主机名校验，允许
 
 ## 验证
 
-在仓库根目录运行。仅检查依赖时用第一条，第二条同时验证合成工作区的违规样例，第三条还包含原有测试隔离和 Provider 归属检查。
+在仓库根目录运行 `pnpm check:architecture`。这个入口直接扫描 Git 已跟踪和未忽略的新文件，检查模块依赖、Provider 归属、Rust 测试隔离与正式权限。仅排查依赖时可以直接运行 `node quality/checks/check-dependency-boundary.ts`。
 
-```sh
-pnpm check:architecture
-node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --project quality quality/cases/scripts/dependency-boundary.vitest.test.ts
-node quality/checks/check-quality-boundary.ts
-```
+首次使用前安装锁定的 Node 依赖，并运行 `cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml`。解析助手随后在[独立工作区](../quality/checks/rust-imports/Cargo.toml)离线运行。
 
-[测试](../quality/cases/scripts/dependency-boundary.vitest.test.ts)由现有 `vitest-node` 的 `quality` 项目发现，进入当前 fast 与 full。仓库检查读取 Git 已跟踪和未忽略的新文件。需要本地 Node 依赖和 Cargo 缓存。解析助手在独立的 [Cargo 工作区](../quality/checks/rust-imports/Cargo.toml)以锁定版本离线运行，只编译解析器。首次离线使用前需要准备锁定的依赖。
-
-[合并检查](../.github/workflows/dependency-boundaries.yml)在拉取请求和合并队列中运行与本地相同的规则和失败样例，无需历史基线。仓库规则集应将 `Rust and TypeScript dependency boundaries` 设为必需检查。修改清单与检查器仍需评审。
+[合并检查](../.github/workflows/dependency-boundaries.yml)在拉取请求和合并队列中运行同一入口。修改清单和检查器仍需评审。
 
 ## 检查范围
 
 - Rust 用 `cargo metadata --offline --no-deps` 读取工作区声明，包含改名、可选、特定平台、构建和开发依赖。用 syn 解析生产源码的分组导入、重导出、显式 crate 路径、外部 crate、常量路径的文件包含和顶层模块声明。单独测试文件和 `#[cfg(test)]` 模块不参与源码检查。
 - JS 与 TS 检查包依赖、构建清单中的本地原生目标、JSON 格式的 tsconfig 项目引用和路径映射。Vite 解析生产源码中的导入、类型引用、重导出、字面量动态导入、require 和基于模块地址的静态 URL。解析器按语法处理依赖，说明文字和普通字符串不会产生引用。
-- 这是直接依赖检查。它不展开 Rust 宏、不做完整符号解析，也不追踪间接重导出、运行时拼接路径、任意构建脚本、外部包的传递实现或业务字段语义。已有模块内新增的普通文件继承该模块已声明的依赖。产品资格、资源归属和清理安全仍需独立行为测试。
+- 这是直接依赖检查。它不展开 Rust 宏、不做完整符号解析，也不追踪间接重导出、运行时拼接路径、任意构建脚本、外部包的传递实现或业务字段语义。已有模块内新增的普通文件继承该模块已声明的依赖。产品资格、资源归属和清理安全在相关[实机旅程](plans/golden-journeys.md)中观察。

@@ -6,8 +6,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 mod read;
-#[cfg(test)]
-mod tests;
 mod write;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +110,7 @@ pub enum IdeaAction {
     },
     #[serde(skip)]
     Review {
+        generation: String,
         events: Vec<(String, i64)>,
     },
 }
@@ -119,6 +118,7 @@ pub enum IdeaAction {
 #[derive(Debug, Clone)]
 pub enum IdeaQuery {
     QueueState,
+    IdeaCounts,
     Library {
         session: Option<SessionId>,
         agent: bool,

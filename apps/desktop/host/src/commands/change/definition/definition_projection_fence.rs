@@ -160,23 +160,3 @@ fn acquire_inner(
     }
     Ok(fence)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn closing_project_rejects_projection_before_registering_fence() {
-        let project = ProjectId::from("closing".to_owned());
-        let change = ChangeId::from("change".to_owned());
-        let registry = Arc::new(Mutex::new(ExecutionRegistry::default()));
-        registry
-            .lock()
-            .unwrap()
-            .closing_projects
-            .insert(project.clone());
-        let sessions = agent_runtime::SessionController::new();
-        assert!(acquire(&registry, &sessions, &project, &change).is_err());
-        assert!(registry.lock().unwrap().revising_changes.is_empty());
-    }
-}

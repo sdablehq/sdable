@@ -95,7 +95,7 @@ impl CapabilityFact {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionCapabilities {
     pub facts: BTreeMap<ConnectionCapability, CapabilityFact>,
@@ -114,7 +114,8 @@ pub(super) struct AgentCapabilityProfile {
     pub(super) support: ConnectionCapabilities,
     pub(super) authentication: Vec<AcpAuthMethod>,
     pub(super) turn_surface_error: Option<ErrorInput>,
-    delegation: Option<super::delegation::InitializedDelegation>,
+    installed: Option<Arc<crate::agent_connectors::ConnectorLaunchMaterial>>,
+    delegation: Option<Arc<super::delegation::InitializedDelegation>>,
 }
 
 impl AgentCapabilityProfile {
@@ -132,6 +133,41 @@ impl AgentCapabilityProfile {
         } else {
             None
         };
+        Ok(Self::from_handshake(
+            config,
+            result,
+            installed.map(Arc::new),
+            super::delegation::InitializedDelegation::probe(config).map(Arc::new),
+        ))
+    }
+
+    pub(super) fn for_connection(
+        self: &Arc<Self>,
+        config: &AcpLaunchConfig,
+        result: &Value,
+    ) -> Arc<Self> {
+        let current = Self::from_handshake(
+            config,
+            result,
+            self.installed.clone(),
+            self.delegation.clone(),
+        );
+        if current.protocol == self.protocol
+            && current.support == self.support
+            && current.authentication == self.authentication
+        {
+            Arc::clone(self)
+        } else {
+            Arc::new(current)
+        }
+    }
+
+    fn from_handshake(
+        config: &AcpLaunchConfig,
+        result: &Value,
+        installed: Option<Arc<crate::agent_connectors::ConnectorLaunchMaterial>>,
+        delegation: Option<Arc<super::delegation::InitializedDelegation>>,
+    ) -> Self {
         let definition = config.provider_definition();
         let mut support = ConnectionCapabilities::negotiate(result, definition);
         support.facts.insert(
@@ -140,10 +176,9 @@ impl AgentCapabilityProfile {
                 config.provider,
                 &config.adapter_id,
                 result,
-                installed.as_ref(),
+                installed.as_deref(),
             ),
         );
-        let delegation = super::delegation::InitializedDelegation::probe(config);
         if let Some(delegation) = &delegation {
             let source = "Agent initialization: selected executable isolation probe";
             let fact = match &delegation.error {
@@ -168,13 +203,14 @@ impl AgentCapabilityProfile {
             ConnectionCapability::NativeToolPolicyProjection,
             tool_policy,
         );
-        Ok(Self {
+        Self {
             protocol: AcpNegotiatedCapabilities::from_initialize(result),
             support,
             authentication: AcpAuthMethod::from_initialize(result),
             turn_surface_error,
+            installed,
             delegation,
-        })
+        }
     }
 
     pub(super) fn require_delegation(
@@ -501,6 +537,3 @@ impl AcpServer {
         Ok(self.initialized_capabilities.support.supports(capability))
     }
 }
-
-#[cfg(test)]
-mod tests;

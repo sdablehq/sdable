@@ -533,6 +533,3 @@ fn utf8_prefix(value: &str, limit: usize) -> usize {
     }
     end
 }
-
-#[cfg(test)]
-mod tests;

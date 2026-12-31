@@ -21,7 +21,7 @@ export function useProjectChangeList(projectId: string) {
   const selection = useWorkspaceValue(projectId, state => state.changeList);
   const [preferredPageSize] = useState(initialPageSize);
   const pageSize = selection.pageSize ?? preferredPageSize;
-  const search = selection.search;
+  const { search, stage } = selection;
   const requestedPage = selection.page;
   const setPageSize = (value: number) => workspace.filterChangeList(projectId, { pageSize: value });
   const setSearch = (value: string) => workspace.filterChangeList(projectId, { search: value });
@@ -29,8 +29,8 @@ export function useProjectChangeList(projectId: string) {
   const [refresh, setRefresh] = useState(0);
   const scope = useProjectScope(projectId);
   const query = useMemo(() => ({
-    page: requestedPage, limit: pageSize, ...(search.trim() ? { search: search.trim() } : {}),
-  }), [requestedPage, pageSize, search]);
+    page: requestedPage, limit: pageSize, ...(stage ? { stage } : {}), ...(search.trim() ? { search: search.trim() } : {}),
+  }), [requestedPage, pageSize, search, stage]);
   const key = changeQueryKey(query);
   const state = useStore(scope.store, data => data.queryPages[key] ?? emptyChangeQuery);
   const requestedRefresh = useRef(refresh);
@@ -56,6 +56,8 @@ export function useProjectChangeList(projectId: string) {
     return () => { window.clearTimeout(timer); stop(); };
   }, [scope, key, query, refresh]);
   return {
+    stage,
+    setStage: (stage: typeof selection.stage) => workspace.filterChangeList(projectId, { stage, page: 1 }),
     key, search, pageSize, loading: state.loading || !state.page && !state.error,
     page: state.page,
     error: state.error ? toAppResponseError(state.error, "Change query failed") : null,

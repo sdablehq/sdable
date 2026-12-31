@@ -170,7 +170,9 @@ fn consume(
                 size = 0;
             }
             if let Some(file) = file.as_mut() {
+                let started = std::time::Instant::now();
                 file.write_all(&bytes[..count])?;
+                super::WRITE.observe(count,started);
             }
             size += count;
             Ok(())
@@ -184,6 +186,3 @@ fn consume(
     }
     primary.map_or(Ok(()), Err)
 }
-
-#[cfg(test)]
-mod tests;

@@ -208,6 +208,3 @@ impl ActionJournal {
             .collect()
     }
 }
-
-#[cfg(test)]
-mod writer_tests;

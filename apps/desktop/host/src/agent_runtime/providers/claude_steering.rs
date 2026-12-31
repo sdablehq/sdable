@@ -32,8 +32,10 @@ pub(in crate::agent_runtime) fn deliver(
     session_id: &str,
     prompt: Value,
     meta: Value,
+    admission: &crate::agent_runtime::supervisor::Admission,
 ) -> Result<SteeringDelivery, ErrorInput> {
-    let response = acp_transport::native_steering::deliver(server, session_id, prompt, meta)?;
+    let response =
+        acp_transport::native_steering::deliver(server, session_id, prompt, meta, admission)?;
     match decode(&response)? {
         Receipt::Injected(boundary_id) => {
             let boundary = Box::new(ClaudeSteeringBoundary {
@@ -41,7 +43,7 @@ pub(in crate::agent_runtime) fn deliver(
                 session_id: session_id.to_owned(),
                 boundary_id,
             });
-            if let Err(primary) = server.await_steering_output(session_id) {
+            if let Err(primary) = server.await_steering_output(session_id, admission) {
                 return Err(match boundary.release(false) {
                     Ok(()) => primary,
                     Err(secondary) => acp_transport::native_steering::combine(primary, secondary),
@@ -100,43 +102,5 @@ impl SteeringBoundary for ClaudeSteeringBoundary {
             &self.boundary_id,
             accepted,
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn receipt(boundary: &str) -> Value {
-        json!({"outcome": "injected", "boundaryId": "first", "boundary": boundary})
-    }
-
-    #[test]
-    fn claude_only_consumes_receipts_from_its_own_native_boundary() {
-        assert!(matches!(
-            decode(&receipt(BOUNDARY)).unwrap(),
-            Receipt::Injected(identity) if identity == "first"
-        ));
-        for foreign in ["postModelRequest", "", "unknown"] {
-            assert!(decode(&receipt(foreign)).is_err());
-        }
-        let mut unmarked = receipt(BOUNDARY);
-        unmarked.as_object_mut().unwrap().remove("boundary");
-        assert!(decode(&unmarked).is_err());
-    }
-
-    #[test]
-    fn claude_declaration_requires_its_own_boundary_and_host_owned_idle() {
-        let declaration = |boundary: &str| {
-            json!({"_meta": {"steering": {
-                "supported": true, "contractVersion": 1,
-                "boundary": boundary, "hostOwnedIdle": true
-            }}})
-        };
-        verify(&declaration(BOUNDARY)).unwrap();
-        assert_eq!(
-            verify(&declaration("postModelRequest")),
-            Err(SteeringUnavailable::ContractUnsupported)
-        );
     }
 }

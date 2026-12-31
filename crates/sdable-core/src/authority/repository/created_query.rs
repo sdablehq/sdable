@@ -11,7 +11,6 @@ impl AuthorityRepository {
     ) -> Result<ChangeQueryPage<T>, ErrorInput> {
         if requested_page == 0
             || ![10, 20, 50, 100].contains(&query.limit)
-            || query.stage.is_some()
             || query.exclude_stage.is_some()
             || query.active_only
             || query.cursor.is_some()
@@ -21,8 +20,7 @@ impl AuthorityRepository {
             return Err(error("Invalid project Change list query").into());
         }
         let tx = crate::project_storage::read_transaction(&self.db).map_err(ErrorInput::from)?;
-        let mut selection = String::from("1");
-        let mut values = Vec::new();
+        let (mut selection, mut values) = range_query::predicate(query);
         range_query::range_predicate(query, &mut selection, &mut values);
         let matched_count: u64 = tx
             .query_row(

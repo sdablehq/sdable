@@ -135,40 +135,6 @@ impl AcpHost {
         })
     }
 
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn observe_idle_close(
-        &self,
-        session: &str,
-        instance: &str,
-    ) -> Result<IdleCloseState, ErrorInput> {
-        self.exact_server(session, instance)?
-            .process
-            .idle_close_state()
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn wait_idle_close(
-        &self,
-        session: &str,
-        instance: &str,
-        deadline: Instant,
-    ) -> Result<IdleCloseState, ErrorInput> {
-        self.exact_server(session, instance)?
-            .process
-            .wait_idle_close(deadline)
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn retry_idle_close(
-        &self,
-        session: &str,
-        instance: &str,
-    ) -> Result<IdleCloseState, ErrorInput> {
-        self.exact_server(session, instance)?
-            .process
-            .retry_idle_close()
-    }
-
     pub(in crate::agent_runtime) fn complete_idle_close(
         &self,
         session: &str,

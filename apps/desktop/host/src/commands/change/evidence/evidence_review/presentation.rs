@@ -531,6 +531,3 @@ pub async fn get_evidence_review(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests;

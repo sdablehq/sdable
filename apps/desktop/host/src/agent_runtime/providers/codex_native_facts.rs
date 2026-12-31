@@ -214,5 +214,3 @@ impl ProviderNativeObservation for LiveNativeFacts {
         LiveNativeFacts::apply(self, snapshot, notification, capabilities)
     }
 }
-#[cfg(test)]
-mod tests;

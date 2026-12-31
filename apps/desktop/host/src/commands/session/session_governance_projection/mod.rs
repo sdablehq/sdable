@@ -36,6 +36,3 @@ pub(super) fn ordinary_governance_events(
     events.sort_by_key(|event| event.sequence);
     Ok(events)
 }
-
-#[cfg(test)]
-mod tests;

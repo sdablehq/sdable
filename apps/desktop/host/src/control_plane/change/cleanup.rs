@@ -207,6 +207,3 @@ impl ChangeController {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

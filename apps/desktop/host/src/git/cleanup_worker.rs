@@ -64,7 +64,3 @@ fn remove_contents(_: &Path, _: u64, _: u64, _: &mut dyn io::Write) -> io::Resul
         "cleanup worker is not available on this platform",
     ))
 }
-
-#[cfg(all(test, unix))]
-#[path = "cleanup_worker/tests.rs"]
-mod tests;

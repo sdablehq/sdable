@@ -143,6 +143,14 @@ impl<C: Cancellation> Connection<C> {
             .writer
             .lock()
             .map_err(|_| io::Error::other("MCP writer lock poisoned"))?;
+        // A cancelled handler may finish after close. A socket write cannot
+        // acknowledge delivery on a connection we have already retired.
+        if self.is_closed() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "MCP connection is closed",
+            ));
+        }
         serde_json::to_writer(&mut *writer, message).map_err(io::Error::other)?;
         writer.write_all(b"\n")?;
         writer.flush()

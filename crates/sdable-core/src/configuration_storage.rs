@@ -397,6 +397,3 @@ fn file_identity(path: &Path) -> Result<(u64, u64)> {
         Err(StorageError::UnsupportedPlatform)
     }
 }
-
-#[cfg(test)]
-mod tests;

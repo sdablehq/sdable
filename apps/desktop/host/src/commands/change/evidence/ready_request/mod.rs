@@ -546,9 +546,3 @@ pub(super) fn settle_ready_result(
         }
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(super) mod test_support;

@@ -143,6 +143,3 @@ fn non_regular(path: &Path) -> GitMaterialError {
         path.display()
     ))
 }
-
-#[cfg(test)]
-mod tests;

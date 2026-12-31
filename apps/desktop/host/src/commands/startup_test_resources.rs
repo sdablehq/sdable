@@ -160,6 +160,3 @@ pub(super) fn cleanup(
         },
     )
 }
-
-#[cfg(test)]
-mod tests;

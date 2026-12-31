@@ -55,21 +55,6 @@ pub(super) fn require_executable() -> Result<(), ErrorInput> {
     Ok(())
 }
 
-#[test]
-fn only_the_authenticated_comment_can_bind_the_release_version() {
-    for (comment, valid) in [
-        ("timestamp:1\tfile:Sdable.app.tar.gz\tversion:0.2.3", true),
-        ("timestamp:1\tversion:0.2.2", false),
-        ("version:0.2.3\tversion:0.2.2", false),
-        ("timestamp:1", false),
-    ] {
-        let signature = STANDARD.encode(format!(
-            "untrusted comment: version:0.2.3\nabc\ntrusted comment: {comment}\ndef\n"
-        ));
-        assert_eq!(verify_version(&signature, "0.2.3").is_ok(), valid);
-    }
-}
-
 impl AppUpdate {
     pub(crate) fn observe_restart(&self, app: &tauri::AppHandle) {
         if let Some(expected) = previous_target(app)

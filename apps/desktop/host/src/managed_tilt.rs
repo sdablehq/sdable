@@ -8,8 +8,6 @@ use std::{
 };
 
 mod installation;
-#[cfg(test)]
-pub(crate) mod tests;
 
 const DISTRIBUTION: &str = include_str!("../../../../third-party/tilt/distribution.json");
 

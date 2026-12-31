@@ -328,6 +328,3 @@ fn settle(
 ) -> Result<ActionExecution, ErrorInput> {
     controller.settle_candidate_verification(&action.id, action.revision, outcome)
 }
-
-#[cfg(test)]
-mod tests;

@@ -20,25 +20,6 @@ impl ChangeController {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn settle_turn_receipt(
-        &self,
-        session_controller: &crate::agent_runtime::SessionController,
-        project: &ProjectId,
-        turn_id: &TurnId,
-        action_id: &str,
-    ) -> Result<Vec<ActionExecution>, ErrorInput> {
-        session_controller.with_turn_owned(turn_id, |sessions| {
-            let settlement = self.authority.write_owned(project, |authority| {
-                Self::settle_turn_receipt_in(sessions, authority, project, turn_id, action_id)
-            })?;
-            match settlement {
-                Some(receipt) => sessions.adopt_receipt(receipt),
-                None => Ok(Vec::new()),
-            }
-        })
-    }
-
     pub(crate) fn settle_owned_turn_receipt(
         &self,
         owner: &crate::agent_runtime::SessionTurnGuard,
@@ -89,19 +70,6 @@ impl ChangeController {
             .map_err(ErrorInput::from)
     }
 
-    #[cfg(test)]
-    pub(crate) fn update_actions<T>(
-        &self,
-        project: &ProjectId,
-        scope: &ActionReadScope,
-        seed: impl FnOnce(&mut ActionStore) -> Result<T, ErrorInput>,
-    ) -> Result<T, ErrorInput> {
-        self.authority.write_owned(project, |authority| {
-            authority.seed_domains_for_test(project, &scope.fixture_selection(), |work| {
-                seed(&mut work.actions)
-            })
-        })
-    }
     pub(in crate::control_plane) fn put_action(
         &self,
         action: ActionExecution,
@@ -290,17 +258,6 @@ impl ChangeController {
             .write_owned(&action.project_id.clone(), |authority| {
                 authority.commit_gate_result(action, result)
             })
-    }
-    #[cfg(test)]
-    pub(crate) fn reconcile_restart_actions_with_runtime(
-        &self,
-        project: &ProjectId,
-        at: u64,
-        runtime: Option<&sdable_core::runtime::RuntimeStore>,
-    ) -> Result<(), ErrorInput> {
-        self.authority.write_owned(project, |authority| {
-            authority.reconcile_restart_actions_with_runtime(project, at, runtime)
-        })
     }
     pub(crate) fn reconcile_activation_actions_typed(
         &self,

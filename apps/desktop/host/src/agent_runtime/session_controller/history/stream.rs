@@ -1,31 +1,28 @@
 use super::*;
 
 impl HistoryCache {
-    #[cfg(test)]
-    pub(in crate::agent_runtime::session_controller) fn update_assistant(
+    fn apply_stream_update(
         &self,
         session_id: &str,
         event_id: &str,
         snapshot: &AgentTurnSnapshot,
-    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        self.apply_update(
-            session_id,
-            event_id,
-            snapshot,
-            AcpSessionUpdateEffect::VisibleChanged,
-        )
-    }
-
-    pub(in crate::agent_runtime::session_controller) fn apply_update(
-        &self,
-        session_id: &str,
-        event_id: &str,
-        snapshot: &AgentTurnSnapshot,
-        effect: AcpSessionUpdateEffect,
+        update: AcpStreamUpdate,
     ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
         let session = self.session(session_id)?;
         let mut guard = session.lock()?;
         let state = &mut *guard;
+        let effect = update.content;
+        // A native receipt can revise timing on an existing assistant message,
+        // but must not create an empty message before the first visible update.
+        if update.native_changed
+            && effect == AcpSessionUpdateEffect::NotSessionUpdate
+            && !state
+                .messages
+                .iter()
+                .any(|event| event.event_id == event_id)
+        {
+            return Ok(None);
+        }
         super::native_pages::include_live_event(state, event_id);
         let next_preparation =
             snapshot
@@ -159,7 +156,7 @@ impl HistoryCache {
             history_snapshot_generation: generation,
             revision: next_revision,
             sequence,
-            part_count: snapshot.parts.len(),
+            part_count: event.parts.len(),
             parts,
             content_ranges,
         }))
@@ -278,23 +275,7 @@ fn part_with_text(part: &SessionMessagePart, text: String) -> SessionMessagePart
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl SessionController {
-    #[cfg(test)]
-    pub fn update_snapshot(
-        &self,
-        session_id: &str,
-        snapshot: &AgentTurnSnapshot,
-    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        self.update_stream(
-            session_id,
-            snapshot,
-            AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
-        )
-    }
-
     pub(in crate::agent_runtime::session_controller) fn update_stream(
         &self,
         session_id: &str,
@@ -335,13 +316,14 @@ impl SessionController {
                 snapshot.provider_duration_ms,
             )?;
         }
+        let native_changed = update.native_changed;
         let payload = self
             .history
-            .apply_update(session_id, &event_id, snapshot, update.content)?;
+            .apply_stream_update(session_id, &event_id, snapshot, update)?;
         if payload.is_some()
-            && let Some(event) =
-                self.history
-                    .due_progress(session_id, &event_id, update.native_changed)?
+            && let Some(event) = self
+                .history
+                .due_progress(session_id, &event_id, native_changed)?
         {
             let id = SessionId::from(session_id.to_owned());
             self.mutate_turn_continuation(&project, &core_turn_id, &continuation, |store| {

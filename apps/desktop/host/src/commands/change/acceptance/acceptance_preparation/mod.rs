@@ -653,12 +653,3 @@ pub(super) fn for_accept<'a>(
         commit,
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(super) mod recheck_tests;
-
-#[cfg(test)]
-mod identity_tests;

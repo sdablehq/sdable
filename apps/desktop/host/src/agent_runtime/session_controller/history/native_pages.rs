@@ -121,10 +121,11 @@ impl HistoryCache {
             if super::page::is_local_cursor(&state, cursor) {
                 return Ok(None);
             }
-            if !state
-                .native_windows
-                .values()
-                .any(|window| window.next_cursor.as_deref() == Some(cursor))
+            if state.after_local.as_deref() != Some(cursor)
+                && !state
+                    .native_windows
+                    .values()
+                    .any(|window| window.next_cursor.as_deref() == Some(cursor))
             {
                 return Err(
                     "Native history cursor has no observed page boundary in this Session".into(),
@@ -138,23 +139,6 @@ impl HistoryCache {
         request.window_generation = Some(state.generation);
         request.message_revisions = Some(state.message_revisions.clone());
         Ok(Some(request))
-    }
-
-    #[cfg(test)]
-    pub(super) fn install_native_page(
-        &self,
-        session_id: &str,
-        page: AgentNativeHistoryPage,
-        projected: crate::agent_runtime::input_replay::ProjectedHistory,
-    ) -> Result<(), ErrorInput> {
-        let session = self.session(session_id)?;
-        let mut state = session.lock()?;
-        Self::validate_native_page(&state, &page.request, &projected)?;
-        let mut projected = projected;
-        Self::merge_native_history(&state, &page.request, &mut projected);
-        Self::install_native_page_locked(&mut state, page, projected);
-        session.changed.notify_all();
-        Ok(())
     }
 
     pub(super) fn validate_native_page(
@@ -285,24 +269,41 @@ impl HistoryCache {
         state: &mut HistoryState,
         page: AgentNativeHistoryPage,
         projected: crate::agent_runtime::input_replay::ProjectedHistory,
+        gap: bool,
     ) {
         let request_key = request_key(&page.request);
-        let mut ids = projected
-            .messages
-            .iter()
-            .map(|event| event.event_id.clone())
-            .collect::<Vec<_>>();
+        let continuation = page.request.scope == AgentNativeHistoryScope::Messages
+            && page.request.cursor.is_some()
+            && state.after_local == page.request.cursor;
+        let mut ids = Vec::with_capacity(projected.messages.len());
+        let mut pending = Vec::<SessionEvent>::new();
         let mut insertion = if page.request.cursor.is_some() || state.native_windows.is_empty() {
             0
         } else {
             state.messages.len()
         };
         for event in projected.messages {
-            if let Some(index) = state
+            if let Some(mut index) = state
                 .messages
                 .iter()
                 .position(|prior| prior.event_id == event.event_id)
             {
+                if !pending.is_empty() {
+                    // Core inserts each missing run immediately before its right anchor.
+                    // Include the unchanged left neighbour so the reader can distinguish
+                    // a middle insertion from a shift of the entire observed prefix.
+                    if index > 0 {
+                        let left = &state.messages[index - 1].event_id;
+                        if ids.last() != Some(left) {
+                            ids.push(left.clone());
+                        }
+                    }
+                    let count = pending.len();
+                    ids.extend(pending.iter().map(|item| item.event_id.clone()));
+                    Arc::make_mut(&mut state.messages).splice(index..index, pending.drain(..));
+                    index += count;
+                }
+                ids.push(event.event_id.clone());
                 if page.request.scope == AgentNativeHistoryScope::Messages
                     && state.local_ids.contains(&event.event_id)
                 {
@@ -311,10 +312,18 @@ impl HistoryCache {
                 }
                 Arc::make_mut(&mut state.messages)[index] = event;
                 insertion = index + 1;
+            } else if continuation {
+                pending.push(event);
             } else {
+                ids.push(event.event_id.clone());
                 Arc::make_mut(&mut state.messages).insert(insertion, event);
                 insertion += 1;
             }
+        }
+        if !pending.is_empty() {
+            // A trailing run follows its last anchor, or precedes all known records.
+            ids.extend(pending.iter().map(|item| item.event_id.clone()));
+            Arc::make_mut(&mut state.messages).splice(insertion..insertion, pending);
         }
         for (id, boundary) in projected.steering_boundaries {
             state.unverified_input_position_ids.remove(&id);
@@ -343,6 +352,12 @@ impl HistoryCache {
         for id in &ids {
             *state.message_revisions.entry(id.clone()).or_default() += 1;
         }
+        if page.request.scope == AgentNativeHistoryScope::Messages
+            && state.after_local.is_some()
+            && (page.request.cursor.is_none() || state.after_local == page.request.cursor)
+        {
+            state.after_local = page.next_cursor.clone();
+        }
         state.native_windows.insert(
             request_key.clone(),
             NativeWindow {
@@ -356,10 +371,15 @@ impl HistoryCache {
         state.loading = !state.native_loading.is_empty();
         state.native_failures.remove(&request_key);
         if page.request.scope == AgentNativeHistoryScope::Messages {
-            state.status = crate::AgentHistoryStatus::Loaded;
+            state.status = if gap {
+                crate::AgentHistoryStatus::Partial
+            } else {
+                crate::AgentHistoryStatus::Loaded
+            };
             state.error = None;
+            // An exact Turn alone cannot satisfy a later conversation history read.
+            state.attempted = true;
         }
-        state.attempted = true;
         state.last_used = Some(Instant::now());
     }
 
@@ -484,6 +504,3 @@ impl SessionController {
             .native_page_failed(session_id, request, error, retryable)
     }
 }
-
-#[cfg(test)]
-mod tests;

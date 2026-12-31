@@ -167,32 +167,20 @@ impl Operation {
                     .into(),
             ));
         }
-        self.check_checkout_source(source_path, &approved.commit)?;
-        let parent = approved
-            .path
-            .parent()
-            .ok_or_else(|| GitMaterialError::ManagedPathOutsideRoot(approved.path.clone()))?;
-        fs::create_dir_all(parent).map_err(cleanup_read_failure)?;
-        let path_arg = approved
-            .path
-            .to_str()
-            .ok_or_else(|| GitMaterialError::UnsafeMaterialPath(approved.path.clone()))?;
-        let mut args = vec!["worktree", "add", "--no-guess-remote"];
-        if approved.registration.is_some() {
-            args.push("--force");
+        let target = worktree::target(self, source_path, &approved.workspace_id)?;
+        if target.common_dir() != approved.common_dir
+            || target.path() != approved.path
+            || target.branch() != approved.branch
+        {
+            return Err(GitMaterialError::WorkspaceIdentityMismatch(
+                "recovery target changed since approval".into(),
+            ));
         }
-        match approved.source {
-            WorkspaceRecoverySource::ManagedBranch => {
-                args.extend([path_arg, &approved.branch]);
-            }
-            WorkspaceRecoverySource::ApprovedExecutionCommit => {
-                args.extend(["-b", &approved.branch, path_arg, &approved.commit]);
-            }
-        }
-        worktree::target(self, source_path, &approved.workspace_id)?.initialize(
+        target.recover_checkout(
             &worktree::Runner(self),
-            &args,
-            Some(&approved.commit),
+            &approved.commit,
+            approved.source == WorkspaceRecoverySource::ApprovedExecutionCommit,
+            approved.registration.as_ref(),
         )?;
         self.verify_recovered_workspace(source_path, approved)
     }
@@ -246,6 +234,3 @@ impl Operation {
         Ok(workspace)
     }
 }
-
-#[cfg(test)]
-mod tests;

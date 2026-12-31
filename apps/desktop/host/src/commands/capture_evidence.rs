@@ -190,17 +190,6 @@ fn validate_original(
     Ok(())
 }
 
-#[cfg(test)]
-fn read_original(
-    capture: &sdable_core::runtime::PreviewCapture,
-    basis: &str,
-) -> Result<Vec<u8>, ErrorInput> {
-    let bytes = std::fs::read(&capture.file_path)
-        .map_err(|error| ErrorInput::from(error).context("could not read Capture original"))?;
-    validate_original(capture, basis, &bytes)?;
-    Ok(bytes)
-}
-
 pub(super) fn submit(
     state: &RegistryState,
     project_id: String,
@@ -517,38 +506,6 @@ fn submission_key(
     Ok(format!("capture-submission:{:x}", Sha256::digest(payload)))
 }
 
-#[allow(clippy::too_many_arguments)]
-#[cfg(test)]
-fn submit_pair(
-    store: &mut sdable_core::evidence::EvidenceStore,
-    project: &ProjectId,
-    change: &sdable_core::authority::ChangeId,
-    attempt: &sdable_core::authority::AttemptId,
-    observer: Option<sdable_core::session::SessionId>,
-    capture: &sdable_core::runtime::PreviewCapture,
-    image_reference: &str,
-    summary: &str,
-    bindings: Vec<sdable_core::evidence::EvidenceBindingInput>,
-    basis: &str,
-    command: &str,
-) -> Result<serde_json::Value, ErrorInput> {
-    let (image, facts) =
-        sdable_core::authority_storage::AuthorityRepository::capture_pair_for_test(
-            store,
-            project,
-            change,
-            attempt,
-            observer,
-            capture,
-            image_reference,
-            summary,
-            bindings,
-            basis,
-            command,
-        )?;
-    Ok(pair_receipt(image, facts))
-}
-
 fn replay_pair(
     image: sdable_core::evidence::EvidenceSubmissionResult,
     facts: sdable_core::evidence::EvidenceSubmissionResult,
@@ -577,6 +534,3 @@ fn pair_receipt(
         .remove("content");
     receipt
 }
-
-#[cfg(test)]
-mod tests;

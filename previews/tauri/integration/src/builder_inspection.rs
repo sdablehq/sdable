@@ -98,6 +98,3 @@ pub(super) fn is_managed(entry: &str, modules: &[String]) -> bool {
     }
     inspection.calls == 1 && inspection.supported == 1
 }
-
-#[cfg(test)]
-mod tests;

@@ -17,7 +17,7 @@ impl AcpProcessOwners {
                 .state
                 .lock()
                 .map_err(|_| "ACP ownership lock poisoned")?;
-            state.fenced = true;
+            state.fence_all();
             state.processes.clone()
         };
         let mut initial_failures = Vec::new();
@@ -54,67 +54,6 @@ impl AcpProcessOwners {
             recovered_exits,
         })
     }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn shutdown(
-        &self,
-        timeout: Duration,
-    ) -> Result<Vec<String>, ErrorInput> {
-        let report = self
-            .request_stop(StopMode::Normal)?
-            .wait_settled(Instant::now() + timeout);
-        if !report.failures.is_empty() {
-            return Err(ErrorInput::combined(
-                "ACP connection close failed",
-                report
-                    .failures
-                    .into_iter()
-                    .map(|failure| failure.error)
-                    .collect(),
-            ));
-        }
-        if !report.pending.is_empty() {
-            return Err(ErrorInput::message(format!(
-                "ACP connections remain unconfirmed: {}",
-                report.pending.join("; ")
-            )));
-        }
-        Ok(report.recovery)
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn request_close(
-        &self,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        self.close_for_test(StopMode::Normal, timeout)
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn force_close(
-        &self,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        self.close_for_test(StopMode::Force, timeout)
-    }
-    #[cfg(test)]
-    fn close_for_test(
-        &self,
-        mode: StopMode,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        let report = self
-            .request_stop(mode)?
-            .wait_settled(Instant::now() + timeout);
-        if !report.failures.is_empty() {
-            return Err(ErrorInput::combined(
-                "ACP connection close failed",
-                report
-                    .failures
-                    .into_iter()
-                    .map(|failure| failure.error)
-                    .collect(),
-            ));
-        }
-        Ok(report)
-    }
 }
 impl ConnectionStopObservation {
     pub(in crate::agent_runtime) fn retry_idle_commits(&mut self) {
@@ -129,11 +68,6 @@ impl ConnectionStopObservation {
                 }
             }
         }
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn wait_settled(self, deadline: Instant) -> CloseReport {
-        self.wait_settled_with(deadline, |_| Ok(()))
     }
 
     pub(in crate::agent_runtime) fn wait_settled_with(

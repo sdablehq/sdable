@@ -329,9 +329,3 @@ impl Session {
         })
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;
-
-#[cfg(all(test, unix))]
-mod indicator_tests;

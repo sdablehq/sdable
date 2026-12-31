@@ -70,7 +70,3 @@ impl SessionController {
         result
     }
 }
-
-#[cfg(test)]
-#[path = "interaction_native/tests.rs"]
-mod tests;

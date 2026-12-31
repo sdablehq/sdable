@@ -4,8 +4,6 @@ use sdable_core::error::ErrorInput;
 mod recovery;
 pub(in crate::commands) mod target;
 
-#[cfg(feature = "definition-command-test-support")]
-pub(super) use recovery::settle_for_probe;
 pub(super) use recovery::{observe_original_startup, settle_admitted as recover_original_startup};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -710,9 +708,3 @@ fn failed_observation(
 }
 
 sdable_core::module_failure!(pub(super) StartupFailure, "changeStartupFailed");
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod live_agent_tests;

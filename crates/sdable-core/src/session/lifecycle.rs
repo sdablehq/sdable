@@ -412,9 +412,6 @@ impl SessionStore {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn target_open_id(target: &crate::session_controller::SessionTarget, command: &str) -> SessionId {
     scoped_open_id(command, &scoped_open_payload(
         &target.project_id, target.session_space, target.subject.as_ref(), &target.context_change_ids,

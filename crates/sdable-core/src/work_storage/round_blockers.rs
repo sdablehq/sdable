@@ -15,25 +15,6 @@ pub(crate) const PENDING_SUMMARY_SQL: &str = "(SELECT json_object(
         AND b.decision_command_id IS NULL
     ORDER BY b.report_id,b.ordinal LIMIT 1)";
 
-#[cfg(test)]
-pub(crate) const SCHEMA: &str = "
-CREATE TABLE work_round_blockers (
-    project_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    change_id TEXT NOT NULL REFERENCES changes(id) ON DELETE CASCADE,
-    attempt_id TEXT NOT NULL,
-    round_id TEXT NOT NULL,
-    report_id TEXT NOT NULL,
-    ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
-    record_json TEXT CHECK (record_json IS NULL OR json_valid(record_json)),
-    decision_command_id TEXT,
-    PRIMARY KEY(id),
-    UNIQUE(project_id, round_id, report_id, ordinal),
-    UNIQUE(project_id, decision_command_id)
-) STRICT;
-CREATE INDEX work_round_blockers_round ON work_round_blockers(project_id, change_id, attempt_id, round_id, report_id, ordinal);
-";
-
 pub(crate) fn insert(
     db: &Connection,
     report: &str,

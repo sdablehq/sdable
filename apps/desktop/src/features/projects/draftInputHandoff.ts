@@ -3,6 +3,24 @@ import { historyIdentity, publishHistory, updateSessionData, type DraftSubmissio
 import { publishSubmissionFeedback, needsInputPreview, observeSessionQueueBodies, queueBodies, retainSubmissionFeedback } from "../../state/project/sessionQueueFeedback";
 import type { AgentSession } from "../../types/session";
 
+// The establishment event and the first-message receipt can arrive in either order.
+export function waitForDraftSession(project: ProjectStore, request: DraftSubmission): Promise<string | null> {
+  return new Promise(resolve => {
+    const observe = () => {
+      const { draftSubmissions, activeTurns } = project.store.getState().sessions;
+      const latest = draftSubmissions[request.draft.instanceId];
+      const streamSession = activeTurns[request.turnId]?.sessionId;
+      const sessionId = latest?.turnId === request.turnId
+        ? latest.session?.id ?? (streamSession !== request.turnId ? streamSession : null) : null;
+      if (!sessionId && latest === request && latest.phase === "submitting" && streamSession) return;
+      unsubscribe();
+      resolve(sessionId ?? null);
+    };
+    const unsubscribe = project.store.subscribe(observe);
+    observe();
+  });
+}
+
 export function completeDraftInputRecovery(project: ProjectStore, draftId: string, turnId: string) {
   const request = project.store.getState().sessions.draftSubmissions[draftId];
   if (request?.turnId !== turnId || request.result?.kind !== "admission-failed") return;

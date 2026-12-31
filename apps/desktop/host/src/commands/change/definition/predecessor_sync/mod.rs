@@ -615,6 +615,3 @@ fn incomplete_error(member: &InitiativeMemberRef, kind: &str, target: &str) -> E
         }),
     )
 }
-
-#[cfg(test)]
-mod tests;

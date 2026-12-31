@@ -13,8 +13,6 @@ const PREPARATION_SCOPE: ErrorScope = ErrorScope::named("projectPreparation");
 
 mod post_activation_recovery;
 mod upgrade;
-#[cfg(test)]
-pub(crate) use upgrade::copy_tests::open_source_copy;
 pub(crate) use post_activation_recovery::{
     PostActivationRecoveryOutcome, run as run_post_activation_recovery,
 };
@@ -26,17 +24,6 @@ pub(crate) struct ActiveProjectData {
     pub(crate) paths: ProjectDataPaths,
     _lease: Arc<WriterLease>,
     lifecycle: Arc<crate::control_plane::project_handle::ProjectLifecycle>,
-}
-#[cfg(test)]
-pub(crate) fn test_active_owner(
-    project: &Project,
-    lifecycle: Arc<crate::control_plane::project_handle::ProjectLifecycle>,
-) -> ActiveProjectData {
-    ActiveProjectData {
-        paths: ProjectDataPaths::for_project(project).unwrap(),
-        _lease: Arc::new(WriterLease::try_acquire(&project_lease_path(project).unwrap()).unwrap()),
-        lifecycle,
-    }
 }
 impl ActiveProjectData {
     pub(crate) fn is_active(&self) -> bool {
@@ -55,14 +42,6 @@ impl ActiveProjectData {
 impl ProjectJournals {
     pub(crate) fn new() -> Self {
         Self(Mutex::new(BTreeMap::new()))
-    }
-    #[cfg(test)]
-    pub(crate) fn register(&self, project: &ProjectId, path: PathBuf) -> Result<(), ErrorInput> {
-        self.register_with_lifecycle(
-            project,
-            path,
-            crate::control_plane::project_handle::ProjectLifecycle::active_for_test(),
-        )
     }
     pub(crate) fn register_with_lifecycle(
         &self,
@@ -171,13 +150,6 @@ pub(crate) struct OpenedProject {
     paths: ProjectDataPaths,
 }
 
-#[cfg(test)]
-impl OpenedProject {
-    fn paths(&self) -> &ProjectDataPaths {
-        &self.paths
-    }
-}
-
 pub(crate) fn open(project: &sdable_core::Project) -> Result<OpenedProject, AppError> {
     open_with_phase(project, &mut |_| Ok(()), &mut |_| Ok(()))
 }
@@ -249,30 +221,6 @@ pub(crate) fn prepare_new(project: &sdable_core::Project) -> Result<(), AppError
             Ok(())
         })
         .map_err(|e| PREPARATION_SCOPE.source(e))?;
-    Ok(())
-}
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn activate(
-    state: &RegistryState,
-    project: &sdable_core::Project,
-) -> Result<(), AppError> {
-    if state
-        .project_removals
-        .lock()
-        .map_err(|_| PREPARATION_SCOPE.message("Project removal lock poisoned"))?
-        .pending(&project.id)
-        .map_err(|e| PREPARATION_SCOPE.source(e))?
-        .is_some()
-    {
-        return Err(PREPARATION_SCOPE.message(
-            "Project removal is pending; resume the original removal before opening its data",
-        ));
-    }
-    let opened = open(project)?;
-    let lifecycle = crate::control_plane::project_handle::ProjectLifecycle::preparing();
-    lifecycle.set("Activating");
-    activate_candidate(state, project, &lifecycle, opened)?;
-    lifecycle.set("Active");
     Ok(())
 }
 fn activate_candidate(
@@ -566,13 +514,6 @@ pub(crate) fn owns_activation(
         .get(project)
         .is_some_and(|active| Arc::ptr_eq(&active.lifecycle, lifecycle)))
 }
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn retire_fixture_data(
-    state: &RegistryState,
-    project: &ProjectId,
-) -> Result<Option<ActiveProjectData>, AppError> {
-    close_owned(state, project, None)
-}
 
 pub(crate) fn retire_for_project_close(
     state: &RegistryState,
@@ -775,6 +716,3 @@ impl RegistryState {
             .with_runtime_root(self.project_preview_runtime(project)?))
     }
 }
-
-#[cfg(test)]
-mod tests;

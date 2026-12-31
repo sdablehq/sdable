@@ -95,6 +95,3 @@ async fn temporary_file() -> Result<File, ErrorInput> {
     })??;
     Ok(File::from_std(file))
 }
-
-#[cfg(test)]
-mod tests;

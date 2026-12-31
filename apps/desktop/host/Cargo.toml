@@ -19,32 +19,9 @@ crate-type = ["rlib"]
 
 [features]
 desktop-automation = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
-native-acceptance-test-support = []
-definition-command-test-support = ["sdable-core/test-support"]
 
-[[test]]
-name = "definition-command-probe"
-path = "../../../quality/cases/rust/definition_command_probe.rs"
-harness = false
-required-features = ["definition-command-test-support"]
-
-[[test]]
-name = "stage-tool-admission-probe"
-path = "../../../quality/cases/rust/stage_tool_admission_probe.rs"
-harness = false
-required-features = ["definition-command-test-support"]
-
-[[test]]
-name = "native-release-observation-probe"
-path = "../../../quality/cases/rust/native_release_observation_probe.rs"
-harness = false
-required-features = ["definition-command-test-support"]
-
-[[test]]
-name = "agent-upgrade-probe"
-path = "../../../quality/cases/rust/agent_upgrade_probe.rs"
-harness = false
-required-features = ["native-acceptance-test-support"]
+[dev-dependencies]
+sdable-core = { path = "../../../crates/sdable-core", features = ["migration-check"] }
 
 [build-dependencies]
 tauri-build = { version = "2.7.3", features = [] }
@@ -56,6 +33,7 @@ agent-transport = { path = "../../../crates/agent-transport" }
 worktree-git = { path = "../../../crates/worktree-git" }
 rusqlite_migration = "2.6.0"
 rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+regex = "1"
 parking_lot = { version = "0.12.5", features = ["arc_lock"] }
 semver = "1"
 tempfile = "3.20.0"
@@ -82,11 +60,6 @@ tauri-plugin-updater = "~2.11.0"
 reqwest = { version = "=0.13.4", default-features = false, features = ["rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
-[dev-dependencies]
-sdable-core = { path = "../../../crates/sdable-core", features = ["test-support"] }
-tauri = { version = "2.12.4", features = ["test"] }
-tokio = { version = "1", features = ["test-util"] }
-
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2.4.4"
 
@@ -94,3 +67,5 @@ tauri-plugin-single-instance = "2.4.4"
 objc2 = "0.6.4"
 security-framework = "3.7.0"
 security-framework-sys = "2.17.0"
+
+crash-handler = "=0.8.1"

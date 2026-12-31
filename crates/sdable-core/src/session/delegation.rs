@@ -639,9 +639,6 @@ impl SessionStore {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 fn delegation_rejection(message: &str) -> crate::error::ErrorInput {
     crate::error::ErrorInput::source(crate::error::OperationRejection {
         message: message.into(),

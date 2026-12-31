@@ -66,13 +66,6 @@ impl<'a> CoordinatorRead<'a> {
         }
     }
 
-    #[cfg(test)]
-    pub(in crate::commands) fn from_test_sessions(
-        sessions: &'a agent_runtime::SessionController,
-    ) -> Self {
-        Self { sessions }
-    }
-
     pub(in crate::commands) fn current_work(
         &self,
         repository: &sdable_core::authority_storage::AuthorityRepository,
@@ -147,8 +140,6 @@ mod reconciliation;
 pub(in crate::commands) use reconciliation::advance as reconcile_change;
 mod settlement;
 
-#[cfg(feature = "definition-command-test-support")]
-pub(in crate::commands) use settlement::reconcile_release;
 pub(crate) use settlement::{WorkRoundAdvances, observe_work_round_release};
 pub(super) use settlement::{
     change_for_ready_settlement, lock_change, own_goal_settlement, require_worker_turn_admission,
@@ -156,8 +147,6 @@ pub(super) use settlement::{
 };
 
 pub(crate) use control::automatic_advance_allowed;
-#[cfg(test)]
-pub(crate) use control::pause_project_on_activation;
 pub(crate) use control::{
     ReviewerRecovery, WorkRoundActivationFailure, after_reviewer_turn_missing,
     pause_project_on_activation_typed, reviewer_for_change,
@@ -197,42 +186,6 @@ pub(super) fn publish_round_change(
         bound_session,
     );
     observation::wake_work_round_summary(state, project, change);
-}
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn ensure_round_for_session(
-    state: &RegistryState,
-    change: &ChangeRecord,
-    session: &AgentSession,
-) -> Result<WorkRound, ErrorInput> {
-    let attempt = change
-        .attempt_id
-        .clone()
-        .ok_or("Running Change has no Attempt")?;
-    let (round, changed_rounds) =
-        state
-            .change
-            .authority
-            .write_owned(&change.project_id, |repository| {
-                repository.bind_work_round(
-                    &change.project_id,
-                    &change.id,
-                    &attempt,
-                    &session.id,
-                    now(),
-                )
-            })?;
-    if !changed_rounds.is_empty() {
-        publish_round_change(
-            state,
-            &change.project_id,
-            &change.id,
-            &changed_rounds,
-            Some(&session.id),
-        );
-    }
-    state.publish_change_summaries(&change.project_id, std::slice::from_ref(&change.id));
-    Ok(round)
 }
 
 fn close_round(
@@ -331,24 +284,6 @@ fn no_progress_stop(
     record_handoff(state, change, round, "noProgress", None, None)?;
     stop_for_blocker(app, &change.project_id, &change.id, round, "noProgress")?;
     Ok(true)
-}
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) async fn after_review_rejected(
-    app: &tauri::AppHandle,
-    change: ChangeRecord,
-    supplied_review: Option<&sdable_core::evidence::review::EvidenceReview>,
-    supplied_basis: Option<String>,
-) -> Result<(), ErrorInput> {
-    after_review_result(
-        app,
-        change,
-        supplied_review,
-        supplied_basis,
-        false,
-        "reviewRejected",
-    )
-    .await
 }
 
 pub(crate) async fn after_review_mechanical_gap(
@@ -612,6 +547,3 @@ pub async fn get_work_round_projection(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests;

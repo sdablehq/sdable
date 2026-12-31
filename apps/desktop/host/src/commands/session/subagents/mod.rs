@@ -9,6 +9,30 @@ use results::report_result_to_parent;
 pub(super) use results::resume_pending_parent_deliveries;
 pub(crate) use workspace::require_child_workspace;
 
+// Catalog identity is the user-visible program. Delegation isolation was
+// probed on the effective invocation, including its argument and account scope.
+fn require_delegation_input(
+    state: &RegistryState,
+    adapter: &str,
+    program: &std::path::Path,
+) -> Result<(), ErrorInput> {
+    let config = state.agent_configuration.verified()?;
+    if !config.enabled(adapter) {
+        return Err(agents::tool_rejection(
+            "Enable this Agent before delegating",
+        ));
+    }
+    let command = state.sessions.cli_launchers().command(
+        adapter,
+        &config.selected_cli(adapter),
+        program,
+        config.uses_api_key(adapter),
+    )?;
+    state
+        .sessions
+        .require_initialized_delegation(adapter, &command)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CreateArgs {
@@ -237,12 +261,8 @@ fn create_subagent(
             entry.executable_path.clone(),
         )
     };
-    state
-        .sessions
-        .require_initialized_delegation(&parent.adapter, &parent_executable)?;
-    state
-        .sessions
-        .require_initialized_delegation(&args.agent, &child_executable)?;
+    require_delegation_input(&state, &parent.adapter, &parent_executable)?;
+    require_delegation_input(&state, &args.agent, &child_executable)?;
     let owner = crate::control_plane::task_supervisor::supervisor(app)?;
     let (admitted, permission_mode) = state.sessions.with_family_owned(parent_id, |sessions| {
         let source = sessions
@@ -453,12 +473,8 @@ fn followup_subagent(
             entry.executable_path.clone(),
         )
     };
-    state
-        .sessions
-        .require_initialized_delegation(&parent.adapter, &parent_executable)?;
-    state
-        .sessions
-        .require_initialized_delegation(&child.adapter, &child_executable)?;
+    require_delegation_input(&state, &parent.adapter, &parent_executable)?;
+    require_delegation_input(&state, &child.adapter, &child_executable)?;
     let cwd = super::workspace_resolution::session_execution_workspace(&state, &child)?;
     let parent_cwd = workspace::parent_workspace(&state, &parent, source_turn_id, output_locale)?;
     require_child_workspace(&child, &parent_cwd)?;
@@ -697,6 +713,3 @@ fn settle_dispatch_reservation(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

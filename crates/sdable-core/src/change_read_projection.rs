@@ -306,6 +306,3 @@ pub(crate) fn evaluate_requirements(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

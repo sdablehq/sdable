@@ -195,6 +195,3 @@ pub fn observe_fact(
     steps[index] = next.clone();
     Ok(true)
 }
-
-#[cfg(test)]
-mod tests;

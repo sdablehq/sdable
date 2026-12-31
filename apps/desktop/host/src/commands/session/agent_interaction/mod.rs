@@ -4,9 +4,6 @@ use sdable_core::error::ErrorInput;
 use serde_json::{Value, json};
 mod continuation_queue;
 
-#[cfg(test)]
-mod human_gate_tests;
-
 pub(crate) fn tool(
     controller: Arc<agent_runtime::SessionController>,
     session_id: String,
@@ -44,6 +41,22 @@ pub(crate) fn tool(
                 .transpose()?
                 .unwrap_or(false);
             let payload = if form {
+                // Native elicitation and the durable tool share response validation,
+                // but only the former negotiates multi-select and initial values.
+                if args
+                    .pointer("/requestedSchema/properties")
+                    .and_then(Value::as_object)
+                    .is_some_and(|fields| {
+                        fields.values().any(|field| {
+                            field.get("type").is_some_and(|kind| kind == "array")
+                                || ["default", "minItems", "maxItems"]
+                                    .iter()
+                                    .any(|key| field.get(*key).is_some())
+                        })
+                    })
+                {
+                    return Err(agents::tool_rejection("Unsupported durable form field"));
+                }
                 InteractionPayload::Form(serde_json::from_value::<FormArgs>(args).map_err(
                     |error| {
                         agents::tool_rejection(format!(

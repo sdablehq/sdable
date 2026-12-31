@@ -61,13 +61,6 @@ pub(in crate::commands) async fn run_implement_change_goal(
     permission: agents::AgentPermissionMode,
     startup: Option<&Arc<crate::commands::command_support::ProjectExecutionStartGuard>>,
 ) -> Result<bool, ErrorInput> {
-    #[cfg(feature = "definition-command-test-support")]
-    if let Some(barrier) = app.try_state::<super::work_round::admission::WorkerAdmissionBarrier>()
-        && barrier.command == command_id
-    {
-        let _ = barrier.entered.send(());
-        barrier.proceed.notified().await;
-    }
     let read_app = app.clone();
     let project = running.project_id.clone();
     let turn_id = super::startup_execution::target::turn_id(command_id);

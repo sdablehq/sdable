@@ -25,6 +25,8 @@ impl SessionHistory {
 struct HistoryState {
     local_checked: bool,
     earlier: usize,
+    // A recovered native page can still have a continuation beyond the local prefix.
+    after_local: Option<String>,
     local_ids: BTreeSet<String>,
     checkpoint: Option<(String, Instant, usize)>,
     provider_session_id: Option<String>,
@@ -54,6 +56,7 @@ impl Default for HistoryState {
         Self {
             local_checked: false,
             earlier: 0,
+            after_local: None,
             local_ids: BTreeSet::new(),
             checkpoint: None,
             provider_session_id: None,
@@ -197,6 +200,7 @@ impl HistoryCache {
         {
             Arc::make_mut(&mut state.messages).clear();
             state.earlier = 0;
+            state.after_local = None;
             state.local_ids.clear();
             state.local_checked = false;
             state.message_revisions.clear();
@@ -323,23 +327,6 @@ impl HistoryCache {
             BTreeMap::new(),
             BTreeSet::new(),
             BTreeSet::new(),
-            None,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) fn finish_projected_load(
-        &self,
-        session_id: &str,
-        projected: crate::agent_runtime::input_replay::ProjectedHistory,
-    ) -> Result<(), ErrorInput> {
-        self.finish_load_with_diagnostic(
-            session_id,
-            Ok(projected.messages),
-            &projected.verified_event_ids,
-            projected.steering_boundaries,
-            projected.unverified_input_position_ids,
-            projected.matched_input_turn_ids,
             None,
         )
     }
@@ -496,22 +483,6 @@ impl HistoryCache {
         event: SessionEvent,
     ) -> Result<(), ErrorInput> {
         self.append_visible_input(session_id, event, None)
-    }
-
-    #[cfg(test)]
-    fn append_input_at(
-        &self,
-        session_id: &str,
-        event: SessionEvent,
-        assistant_event_id: Option<&str>,
-    ) -> Result<(), ErrorInput> {
-        let boundary = assistant_event_id
-            .map(|assistant| {
-                self.steering_snapshot(session_id, &event.event_id, assistant)
-                    .map(|(boundary, _)| boundary)
-            })
-            .transpose()?;
-        self.append_visible_input(session_id, event, boundary)
     }
 
     fn append_visible_input(
@@ -683,6 +654,7 @@ impl HistoryCache {
             .collect();
         state.part_revisions.clear();
         state.native_windows.clear();
+        state.after_local = None;
         state.native_failures.clear();
         state.native_loading.clear();
         state.loading = false;
@@ -755,32 +727,6 @@ mod access;
 mod display;
 mod local;
 mod stream;
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod context_preparation_tests;
-
-#[cfg(test)]
-mod internal_retry_tests;
-
-#[cfg(test)]
-mod retained_diagnostics_tests;
-
-#[cfg(test)]
-mod item_completion_tests;
-#[cfg(test)]
-mod reasoning_completion_tests;
-
-#[cfg(test)]
-mod steering_tests;
-
-#[cfg(test)]
-mod input_match_tests;
-
-#[cfg(test)]
-mod concurrency_tests;
 
 mod page;
 

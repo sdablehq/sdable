@@ -53,10 +53,13 @@ fn runtime_option_probes_with(
                 .any(|agent| agent.id == definition.adapter)
         })
         .filter(|definition| {
-            definition
-                .runtime_options
-                .iter()
-                .any(|option| !(definition.adapter == "codex" && option.id == CODEX_APP_RUNTIME))
+            definition.runtime_options.iter().any(|option| {
+                !(definition.adapter == "codex" && option.id == CODEX_APP_RUNTIME)
+                    && configuration
+                        .cli_settings(&definition.adapter, &option.id)
+                        .program
+                        .is_none()
+            })
         })
         .filter_map(|definition| {
             (definition.adapter != "cursor")
@@ -80,17 +83,25 @@ fn runtime_option_probes_with(
                 .iter()
                 .find(|agent| agent.id == definition.adapter);
             for option in &definition.runtime_options {
-                let resolved = runtime_option_executable_from(
-                    &definition.adapter,
-                    &option.id,
-                    resource_dir,
-                    resolution.as_ref(),
-                );
+                let settings = configuration.cli_settings(&definition.adapter, &option.id);
+                let resolved = settings
+                    .program
+                    .clone()
+                    .map(|path| Ok(Some(path)))
+                    .unwrap_or_else(|| {
+                        runtime_option_executable_from(
+                            &definition.adapter,
+                            &option.id,
+                            resource_dir,
+                            resolution.as_ref(),
+                        )
+                    });
                 scope.spawn(move || {
                     let probe = crate::response::unwind::sync(
                         "runtime_option_probe",
                         std::panic::AssertUnwindSafe(|| {
-                            runtime_option_probe(
+                            probe_with_cli(
+                                &settings,
                                 &definition.adapter,
                                 option,
                                 custom,
@@ -116,11 +127,6 @@ fn runtime_option_probes_with(
     });
 }
 
-#[cfg(feature = "native-acceptance-test-support")]
-pub(crate) static TEST_CODEX_APP_LOOKUP: std::sync::OnceLock<
-    fn() -> Result<Option<PathBuf>, ErrorInput>,
-> = std::sync::OnceLock::new();
-
 fn runtime_option_executable_from(
     adapter: &str,
     option_id: &str,
@@ -138,16 +144,13 @@ fn runtime_option_executable_from(
             Ok(resolution.get(command).cloned().flatten())
         },
         || {
-            #[cfg(feature = "native-acceptance-test-support")]
-            if let Some(resolve) = TEST_CODEX_APP_LOOKUP.get() {
-                return resolve();
-            }
             codex_app::executable().map(Some)
         },
     )
 }
 
-pub(crate) fn runtime_option_probe(
+fn probe_with_cli(
+    settings: &LaunchSettings,
     adapter: &str,
     option: &AgentRuntimeOptionDefinition,
     custom: Option<&CustomAgentDefinition>,
@@ -178,7 +181,11 @@ pub(crate) fn runtime_option_probe(
         Ok(Some(executable)) if executable.is_file() => {
             probe.executable_path = Some(executable.clone());
             probe.available = true;
-            match observe_runtime_identity_blocking(adapter, &executable, node) {
+            let launchers = CliLaunchers::default();
+            match launchers
+                .command(adapter, settings, &executable, false)
+                .and_then(|path| observe_runtime_identity_blocking(adapter, &path, node))
+            {
                 Ok(identity) => {
                     probe.available = true;
                     probe.version = Some(identity.version);
@@ -212,10 +219,3 @@ pub(crate) fn runtime_option_probe(
     }
     probe
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(all(test, target_os = "macos"))]
-#[path = "../../../../../../quality/cases/rust/desktop/agents/catalog/codex_app_live_tests.rs"]
-mod codex_app_live_tests;

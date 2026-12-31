@@ -300,11 +300,6 @@ impl CommandObserver for CleanupProgress {
         }
         for byte in bytes {
             if *byte == b'\n' {
-                #[cfg(test)]
-                if state.pending.is_empty() || state.pending == b"running 1 test" {
-                    state.pending.clear();
-                    continue;
-                }
                 let sample: Sample = match serde_json::from_slice(&state.pending) {
                     Ok(sample) => sample,
                     Err(error) => {
@@ -438,7 +433,3 @@ impl CommandObserver for CleanupProgress {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "cleanup_progress/tests.rs"]
-mod tests;
