@@ -155,6 +155,8 @@ fn initialize_with_locations(
             .map_err(sdable_core::error::ErrorInput::message)
     });
     let session_controller = Arc::new(agent_runtime::SessionController::new());
+    #[cfg(target_os = "macos")]
+    session_controller.enable_writer_recovery(&app_data);
     app.manage(crate::commands::session_message_queue::QueueDispatcher::default());
     app.manage(crate::commands::ReadyOperations::default());
     app.manage(crate::commands::WorkRoundAdvances::default());

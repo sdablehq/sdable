@@ -52,6 +52,16 @@ impl AcpProcessOwners {
                     .into(),
             );
         }
+        #[cfg(target_os = "macos")]
+        let reservation = self
+            .writers
+            .get()
+            .filter(|_| !session_id.is_empty())
+            .map(|registry| registry.reserve(session_id))
+            .transpose()
+            .map_err(|error| {
+                error.context(format!("Cannot acquire Agent writer for {session_id}"))
+            })?;
         super::super::acp_process_tree::configure(command);
         let mut child = command.spawn().map_err(ErrorInput::from)?;
         #[cfg(test)]
@@ -65,6 +75,8 @@ impl AcpProcessOwners {
         let output = child.stdout.take();
         let error_output = child.stderr.take();
         let process = Arc::new(AcpProcess {
+            #[cfg(target_os = "macos")]
+            writers: self.writers.get().cloned(),
             child: Mutex::new(Some(child)),
             workers: Arc::new(ProcessWorkers::new(label, session_id)),
             pid,
@@ -106,6 +118,17 @@ impl AcpProcessOwners {
             Ok(_) => None,
         };
         drop(state);
+        #[cfg(target_os = "macos")]
+        let acquisition_error = match (acquisition_error, reservation) {
+            (None, Some(slot)) => slot
+                .publish(&process)
+                .err()
+                .map(|error| ErrorScope::named("agentTransportFailed").capture(error)),
+            (error, slot) => {
+                drop(slot);
+                error
+            }
+        };
         if let Some(mut primary) = acquisition_error {
             if let Err(error) = process.begin_retirement() {
                 primary.handling_failed(ErrorScope::named("agentTransportFailed").capture(error));

@@ -16,7 +16,7 @@ mod native {
 
     use crate::process_observation::{Identity, Member, observe};
 
-    fn group(pgid: u32) -> Result<Vec<i32>, ErrorInput> {
+    pub(super) fn group(pgid: u32) -> Result<Vec<i32>, ErrorInput> {
         let mut capacity = 64;
         loop {
             let mut pids = vec![0_i32; capacity];
@@ -44,7 +44,7 @@ mod native {
         }
     }
     pub(super) struct Scope {
-        root: Identity,
+        pub(super) root: Identity,
         known: BTreeMap<i32, Identity>,
         completed: BTreeMap<i32, Identity>,
         root_reaped: bool,
@@ -363,6 +363,35 @@ pub(super) struct ProcessScope {
     native: native::Scope,
 }
 impl ProcessScope {
+    #[cfg(target_os = "macos")]
+    pub(super) fn root_identity(&self) -> crate::process_observation::Identity {
+        self.native.root
+    }
+
+    // A saved identity can veto a competing writer, never authorize a signal.
+    #[cfg(target_os = "macos")]
+    pub(super) fn previous_group_gone(
+        root: crate::process_observation::Identity,
+    ) -> Result<bool, ErrorInput> {
+        use crate::process_observation::observe;
+        if let Some(current) = observe(root.pid)? {
+            if current.identity != root {
+                // The OS cannot reuse a process group leader PID while its group exists.
+                return Ok(true);
+            }
+            if current.status != libc::SZOMB {
+                return Ok(false);
+            }
+        }
+        for pid in native::group(root.pid as u32)? {
+            if observe(pid)?.is_some_and(|m| m.group == root.pid as u32 && m.status != libc::SZOMB)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn establish(pid: u32) -> Result<Self, ErrorInput> {
         #[cfg(target_os = "macos")]
         {

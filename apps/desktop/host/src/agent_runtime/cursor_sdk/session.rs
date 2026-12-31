@@ -147,6 +147,8 @@ impl CursorSdkHost {
             .sessions
             .lock()
             .map_err(|_| "Cursor SDK Session lock poisoned")?;
+        #[cfg(target_os = "macos")]
+        let result = result.and_then(|()| self.process.release_writer(session_id));
         if result.is_ok() && !for_exit {
             sessions.remove(session_id);
         } else if let Some(session) = sessions.get_mut(session_id) {
@@ -271,7 +273,18 @@ impl CursorSdkHost {
         }
 
         self.process.require_work()?;
-        let mcp = self.mcp_params(session_id)?;
+        #[cfg(target_os = "macos")]
+        self.process.claim_writer(session_id)?;
+        let mcp = self.mcp_params(session_id).map_err(|error| {
+            #[cfg(target_os = "macos")]
+            if let Err(cleanup) = self.process.release_writer(session_id) {
+                return ErrorInput::combined(
+                    "Cursor SDK preparation and writer cleanup failed",
+                    vec![error, cleanup],
+                );
+            }
+            error
+        })?;
         sessions.insert(
             session_id.to_owned(),
             CursorSdkSession {

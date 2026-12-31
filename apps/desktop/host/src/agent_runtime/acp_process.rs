@@ -10,6 +10,8 @@ pub(super) mod app_shutdown;
 mod capabilities;
 mod closing;
 mod idle;
+#[cfg(target_os = "macos")]
+mod writer;
 pub(super) use idle::IdleCloseState;
 pub(super) mod protocol;
 mod registry;
@@ -38,6 +40,8 @@ struct Owners {
 }
 #[derive(Default)]
 pub(super) struct AcpProcessOwners {
+    #[cfg(target_os = "macos")]
+    writers: std::sync::OnceLock<Arc<writer::Registry>>,
     pub(in crate::agent_runtime) cli_launchers: agents::CliLaunchers,
     state: Mutex<Owners>,
     initialized_agents: Mutex<BTreeMap<String, Arc<capabilities::AgentCapabilitySlot>>>,
@@ -166,6 +170,8 @@ fn finish_time(time: &mut (u64, Instant, Option<u64>)) {
     }
 }
 pub(super) struct AcpProcess {
+    #[cfg(target_os = "macos")]
+    writers: Option<Arc<writer::Registry>>,
     child: Mutex<Option<Child>>,
     workers: Arc<ProcessWorkers>,
     pid: u32,

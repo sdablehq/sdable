@@ -307,6 +307,8 @@ impl AcpProcess {
             bridge.take();
         }
         drop(bridge);
+        #[cfg(target_os = "macos")]
+        self.release_process_writers()?;
         let mut facts = self.facts.lock().map_err(|_| "ACP close facts poisoned")?;
         facts.finish_phase(AcceptClosingPhase::OutputDrain);
         if let Some(time) = facts.instance_time.as_mut() {
