@@ -1,6 +1,6 @@
 [package]
 name = "sdable-desktop"
-version = "0.2.6"
+version = "0.3.0"
 license.workspace = true
 description = "Sdable desktop shell"
 authors = ["Sdable"]

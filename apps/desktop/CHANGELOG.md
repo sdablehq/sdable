@@ -1,5 +1,49 @@
 # App changelog · 应用更新日志
 
+## [0.3.0](https://github.com/sdablehq/sdable/compare/v0.2.6...v0.3.0) (2026-12-31)
+
+### English
+
+#### Important Notes
+
+- Back up your projects and local Sdable data before upgrading. Keep the backup if you may need to return to an earlier version.
+
+#### New Features
+
+- **Session workspace.** Follow a conversation, its work and related ideas together. Agents can receive progress updates while working toward a goal.
+- **Agent connections.** Set custom launch arguments for Claude Code and manage account profiles in Settings. Open diagnostics when you need to troubleshoot a connection.
+- **Local diagnostics.** Check resource usage, trace slow operations and review crash reports to investigate a stalled task or an unexpected exit.
+
+#### Improvements
+
+- **Git and worktrees.** Project and worktree operations now share the same Git handling and recovery logic for interrupted work.
+
+#### Bug Fixes
+
+- Queued messages keep the execution settings you chose when sending them. Loading older messages preserves your local conversation history.
+- Native forms respect initial selections. Claude Code keeps credentials you save in Settings. Agent diagnostics mask sensitive fields.
+
+### 简体中文
+
+#### 重要提醒
+
+- 升级前请备份项目和 Sdable 本地数据。如需回到旧版，请保留升级前的副本。
+
+#### 新功能
+
+- **会话工作区。** 在同一处跟进对话、工作进展和相关想法。Agent 执行任务时也能收到目标进展通知。
+- **Agent 连接。** 在设置中为 Claude Code 自定义启动参数，管理账户配置。遇到连接问题时，可展开诊断详情。
+- **本地诊断。** 任务卡住或应用意外退出时，可以查看资源占用、定位耗时操作并检查崩溃报告。
+
+#### 改进
+
+- **Git 和工作树。** 项目与工作树现在使用统一的 Git 操作和中断恢复逻辑。
+
+#### 问题修复
+
+- 排队消息会保留发送时选择的执行设置。加载更早的消息时，本地会话历史得以保留。
+- 原生表单会显示预设选项。修复了保存 Claude Code 凭据时可能丢失输入的问题，Agent 诊断会隐藏敏感字段。
+
 ## 0.2.6
 
 ### English
