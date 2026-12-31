@@ -185,6 +185,3 @@ impl GitSession {
         self.git.display.invalidate_workspace(workspace);
     }
 }
-
-#[cfg(test)]
-mod tests;

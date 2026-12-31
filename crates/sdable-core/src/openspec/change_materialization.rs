@@ -8,28 +8,6 @@ use super::governance::{
 use super::*;
 use crate::command_execution::CommandExecutor;
 
-#[cfg(test)]
-pub(super) fn create_openspec_change_with_paths(
-    executor: &dyn CommandExecutor,
-    worktree_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    name: &str,
-    description: &str,
-    goal: &str,
-) -> Result<OpenSpecChangeResult, OpenSpecRuntimeError> {
-    let schema = super::governance::governance_selection(worktree_path)?.schema;
-    create_openspec_change_with_gateway(
-        executor,
-        worktree_path,
-        &OpenSpecGateway::from_paths(node_command, cli_path)?,
-        &schema,
-        name,
-        description,
-        goal,
-    )
-}
-
 pub(super) fn create_openspec_change_with_gateway(
     executor: &dyn CommandExecutor,
     worktree_path: &Path,

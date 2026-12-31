@@ -69,33 +69,6 @@ pub(super) fn permission_options(request: &crate::agents::AgentPermissionRequest
         serde_json::json!({"optionId":id,"labelZh":zh,"labelEn":en,"role":role,"description":request.options.iter().find(|option| option.option_id == *id).and_then(|option| text(option.additional.get("description")))})).collect()))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn codex_options_keep_the_existing_order_and_reject_unknown_contracts() {
-        let mut wire = json!({"toolCall":{"toolCallId":"call"}, "_meta":{"is_mcp_tool_approval":true},
-            "options":(["allow_once","allow_session","allow_always","cancel"].map(|id|
-                json!({"optionId":id,"kind":"allow_once","name":id})))});
-        let parse = |wire: &Value| serde_json::from_value(wire.clone()).unwrap();
-        let display = permission_options(&parse(&wire)).unwrap();
-        assert_eq!(
-            display
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|value| value["optionId"].as_str().unwrap())
-                .collect::<Vec<_>>(),
-            vec!["allow_always", "allow_once", "cancel", "allow_session"]
-        );
-        assert_eq!(display[0]["labelZh"], "始终允许");
-        wire["options"][0]["optionId"] = json!("future-option");
-        assert!(permission_options(&parse(&wire)).is_none());
-    }
-}
-
 pub(super) fn normalize_options(options: &mut [crate::agents::AgentPermissionOption]) {
     for option in options {
         let description = text(

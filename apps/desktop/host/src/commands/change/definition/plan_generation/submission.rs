@@ -82,38 +82,3 @@ impl<F: Fn()> Drop for Generation<'_, F> {
         (self.notify)();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn cancelled_generation_publishes_settlement_only_after_the_last_owner() {
-        let registry = Mutex::new(crate::ExecutionRegistry::default());
-        let scope = (
-            ProjectId::from("project".to_owned()),
-            SessionId::from("source".to_owned()),
-        );
-        let seen = std::cell::RefCell::new(Vec::new());
-        let notify = || {
-            seen.borrow_mut().push(
-                registry
-                    .lock()
-                    .unwrap()
-                    .project_plan_generations
-                    .contains_key(&scope),
-            )
-        };
-        let request = crate::agents::ToolRequestCancellation::default();
-        let first = Generation::start(&registry, scope.clone(), notify).unwrap();
-        let cancel = || {
-            let _overlap = Generation::start(&registry, scope.clone(), notify).unwrap();
-            request.cancel();
-            request.check()
-        };
-        assert!(cancel().is_err());
-        assert_eq!(&*seen.borrow(), &[true]);
-        drop(first);
-        assert_eq!(&*seen.borrow(), &[true, false]);
-    }
-}

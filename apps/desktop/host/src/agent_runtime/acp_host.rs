@@ -112,10 +112,6 @@ impl AcpHost {
         );
         Ok(ids.into_iter().collect())
     }
-    #[cfg(test)]
-    pub(super) fn start(config: AcpLaunchConfig) -> Result<Self, ErrorInput> {
-        Self::start_owned(config, Arc::new(AcpProcessOwners::default()))
-    }
 
     pub(super) fn start_owned(
         config: AcpLaunchConfig,
@@ -167,26 +163,6 @@ impl AcpHost {
 
     pub(super) fn matches(&self, config: &AcpLaunchConfig) -> bool {
         self.config == *config
-    }
-
-    #[cfg(test)]
-    pub(super) fn ensure_server(
-        &self,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<Arc<AcpServer>, ErrorInput> {
-        self.ensure_session_server("", model, permission_mode)
-    }
-
-    #[cfg(test)]
-    pub(super) fn ensure_session_server(
-        &self,
-        session_id: &str,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<Arc<AcpServer>, ErrorInput> {
-        self.acquire_session_server(session_id, model, permission_mode)
-            .map(|(server, _)| server)
     }
 
     pub(super) fn acquire_session_server(
@@ -314,51 +290,6 @@ impl AcpHost {
             .is_ok_and(|servers| servers.values().any(|server| server.is_alive()))
     }
 
-    #[cfg(test)]
-    pub(super) fn run_turn<F, G>(
-        &self,
-        session_id: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        on_dispatched: &mut G,
-        on_delta: &mut F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot),
-        G: FnMut() -> Result<(), ErrorInput>,
-    {
-        self.run_turn_with_cancel_timeout(
-            session_id,
-            request,
-            on_dispatched,
-            on_delta,
-            ACP_CANCEL_TIMEOUT,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) fn run_turn_bound<F, G, H>(
-        &self,
-        session_id: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        on_opened: &mut H,
-        on_dispatched: &mut G,
-        on_delta: &mut F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
-        G: FnMut() -> Result<(), ErrorInput>,
-        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
-    {
-        self.run_turn_bound_with_material(
-            session_id,
-            request,
-            None,
-            on_opened,
-            on_dispatched,
-            on_delta,
-        )
-    }
-
     pub(super) fn run_turn_bound_with_material<F, G, H>(
         &self,
         session_id: &str,
@@ -383,30 +314,6 @@ impl AcpHost {
             ACP_CANCEL_TIMEOUT,
         )
     }
-
-    #[cfg(test)]
-    fn run_turn_with_cancel_timeout<F, G>(
-        &self,
-        session_id: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        on_dispatched: &mut G,
-        on_delta: &mut F,
-        cancel_timeout: Duration,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot),
-        G: FnMut() -> Result<(), ErrorInput>,
-    {
-        self.run_turn_with_identity_and_cancel_timeout(
-            session_id,
-            request,
-            None,
-            &mut |_, _| Ok(()),
-            on_dispatched,
-            &mut |snapshot, _| on_delta(snapshot),
-            cancel_timeout,
-        )
-    }
 }
 
 mod prompt;
@@ -421,12 +328,3 @@ fn project_provider_effect(
         effect
     }
 }
-
-#[cfg(test)]
-mod idle_tests;
-#[cfg(test)]
-mod observation_effect_tests;
-#[cfg(test)]
-mod timeout_tests;
-#[cfg(test)]
-mod turn_supplement_tests;

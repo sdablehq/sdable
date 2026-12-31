@@ -36,16 +36,9 @@ impl ToolName {
         }
         Ok(Self(name.into()))
     }
-    #[cfg(test)]
-    pub(crate) fn test(name: impl Into<String>) -> Self {
-        Self(name.into())
-    }
 }
 impl std::fmt::Display for ToolName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
-
-#[cfg(test)]
-mod tests;

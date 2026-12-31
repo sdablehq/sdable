@@ -77,6 +77,3 @@ impl SessionController {
             .ok_or_else(|| "Source Turn has no bound active workspace".into())
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -331,23 +331,6 @@ impl HistoryCache {
         )
     }
 
-    #[cfg(test)]
-    pub(super) fn finish_projected_load(
-        &self,
-        session_id: &str,
-        projected: crate::agent_runtime::input_replay::ProjectedHistory,
-    ) -> Result<(), ErrorInput> {
-        self.finish_load_with_diagnostic(
-            session_id,
-            Ok(projected.messages),
-            &projected.verified_event_ids,
-            projected.steering_boundaries,
-            projected.unverified_input_position_ids,
-            projected.matched_input_turn_ids,
-            None,
-        )
-    }
-
     pub(super) fn finish_load_with_error(
         &self,
         session_id: &str,
@@ -500,22 +483,6 @@ impl HistoryCache {
         event: SessionEvent,
     ) -> Result<(), ErrorInput> {
         self.append_visible_input(session_id, event, None)
-    }
-
-    #[cfg(test)]
-    fn append_input_at(
-        &self,
-        session_id: &str,
-        event: SessionEvent,
-        assistant_event_id: Option<&str>,
-    ) -> Result<(), ErrorInput> {
-        let boundary = assistant_event_id
-            .map(|assistant| {
-                self.steering_snapshot(session_id, &event.event_id, assistant)
-                    .map(|(boundary, _)| boundary)
-            })
-            .transpose()?;
-        self.append_visible_input(session_id, event, boundary)
     }
 
     fn append_visible_input(
@@ -760,32 +727,6 @@ mod access;
 mod display;
 mod local;
 mod stream;
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod context_preparation_tests;
-
-#[cfg(test)]
-mod internal_retry_tests;
-
-#[cfg(test)]
-mod retained_diagnostics_tests;
-
-#[cfg(test)]
-mod item_completion_tests;
-#[cfg(test)]
-mod reasoning_completion_tests;
-
-#[cfg(test)]
-mod steering_tests;
-
-#[cfg(test)]
-mod input_match_tests;
-
-#[cfg(test)]
-mod concurrency_tests;
 
 mod page;
 

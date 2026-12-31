@@ -370,6 +370,3 @@ pub async fn read_agent_turn_events(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,5 +1,7 @@
-# 测试操作入口
+# 如何验收 Sdable
 
-当前可执行入口、Catalog 编辑、原子结果与资源预算说明迁至 [测试工作台](public/testing-workbench.md)。文档包根为 [docs/public](public/index.md)，遵循仓库 OKF 标准。
+日常运行 `pnpm test:fast`。它在当前工作区直接检查架构、类型和发布结构。首次准备、迁移、前端与安装包命令见[工程检查](../quality/README.md)。
 
-验证证据与未验证边界见 [build-test-workbench](../openspec/changes/build-test-workbench/verification.md)。原 M1 组级报告的历史事实保留在内部归档验收记录（未随公开源码发布），不作为新工作台的验收结论。
+从[用户和开发者的 Golden Journeys](plans/golden-journeys.md)选择本次要判断的结果，在真实桌面应用中完成。把版本、实际走过的路径、结果和未验证范围放进 PR 或发布记录。发布使用独立候选版本及其产物，工程检查通过不自动证明旅程通过。
+
+[双语验收指南](public/testing-workbench.md)介绍验证范围。旧运行和报告保留原始记录，不再从当前工作区重建。

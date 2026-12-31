@@ -227,9 +227,6 @@ pub fn member_basis(
         .transpose()
 }
 
-#[cfg(test)]
-mod tests;
-
 fn member_request(
     member: &InitiativePlanMember,
 ) -> Result<InitiativeMemberRequest, ProjectStorageError> {

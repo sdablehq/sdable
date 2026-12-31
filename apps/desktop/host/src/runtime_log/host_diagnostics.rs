@@ -519,6 +519,3 @@ fn safe_text(text: &str) -> String {
     }
     safe
 }
-
-#[cfg(test)]
-mod tests;

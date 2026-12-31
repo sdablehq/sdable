@@ -503,13 +503,6 @@ impl SessionController {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn project_stop_sessions(
-        &self,
-        project: &ProjectId,
-    ) -> Result<Vec<sdable_core::session::AgentSession>, ErrorInput> {
-        self.project_stop_sessions_with_recovery(project, None)
-    }
     pub(crate) fn project_stop_sessions_with_recovery(
         &self,
         project: &ProjectId,

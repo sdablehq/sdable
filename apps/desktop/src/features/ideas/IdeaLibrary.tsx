@@ -1,4 +1,3 @@
-import { locales } from "../../i18n/locales";
 import { Concept, conceptLabel } from "../../components/ui/Concept";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { IdeaRail } from "./IdeaRail";
@@ -113,7 +112,7 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
     baseline.current = signature;
   }, [ideas, signature]);
   const tabs = [
-    { Icon: null, label: conceptLabel("point", locales[zh ? "zh-CN" : "en-US"], true) },
+    { Icon: null, label: conceptLabel("point", zh ? "zh-CN" : "en-US", true) },
     { Icon: LayerDiagonalIcon, label: zh ? "会话与关联" : "Session and work" },
   ];
   return (

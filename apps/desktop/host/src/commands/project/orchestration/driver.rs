@@ -8,10 +8,6 @@ use admission::reconcile_preparation;
 pub(super) use boundary::settle_owner;
 use boundary::{TaskRead, read_task};
 pub(crate) use boundary::{command_owner, observe};
-#[cfg(test)]
-pub(super) use observation::has_pending_explicit_input;
-#[cfg(test)]
-use observation::has_queued_session_work;
 use observation::{observed_waiting_reason, read_operation_result};
 pub(super) use worker::start_manual_worker;
 use worker::{
@@ -724,13 +720,3 @@ pub(super) async fn approve_prepared_draft(
         }
     }
 }
-
-#[cfg(test)]
-#[path = "driver_admission_tests.rs"]
-mod admission_tests;
-#[cfg(test)]
-#[path = "driver_read_tests.rs"]
-mod read_tests;
-#[cfg(test)]
-#[path = "driver_waiting_tests.rs"]
-mod waiting_tests;

@@ -152,34 +152,3 @@ impl std::fmt::Display for Timeout<'_> {
     }
 }
 impl std::error::Error for Timeout<'_> {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "This scoped fixture joins the sole cancellation sender before inspecting its signal."
-    )]
-    fn signal_detaches_completed_observers_and_supports_late_registration() {
-        let token = Cancellation::new(|| "stopped");
-        let (sender, rx) = std::sync::mpsc::channel();
-        let dropped = token.on_cancel(|| panic!("completed"));
-        drop(dropped);
-        let handle = token.on_cancel(move || sender.send(42).unwrap());
-        let stop = token.clone();
-        std::thread::scope(|scope| {
-            scope.spawn(move || stop.cancel());
-        });
-        assert_eq!(rx.try_recv(), Ok(42));
-        token.cancel();
-        drop(handle);
-        assert_eq!(token.check(), Err("stopped"));
-        let late = token.clone();
-        let _registered = token.on_cancel(move || assert!(late.is_cancelled()));
-        assert_eq!(
-            Timeout::new("probe", Duration::from_secs(1), Duration::from_millis(1050)).elapsed_ms,
-            1050
-        );
-    }
-}

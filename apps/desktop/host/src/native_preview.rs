@@ -1,16 +1,9 @@
-#[cfg(feature = "native-acceptance-test-support")]
-#[path = "native_preview/acceptance_test_support.rs"]
-mod acceptance;
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-mod acceptance_resources;
 pub(crate) mod capabilities;
 pub(crate) mod channel;
 mod indicator;
 mod permissions;
 mod runtime;
 mod sessions;
-#[cfg(feature = "native-acceptance-test-support")]
-pub(crate) use acceptance::start as start_acceptance;
 pub(crate) use permissions::{
     NativePermission, NativePermissions, read_permissions, request_permission,
 };

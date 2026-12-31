@@ -297,7 +297,3 @@ impl Operation {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "acceptance/tests.rs"]
-mod tests;

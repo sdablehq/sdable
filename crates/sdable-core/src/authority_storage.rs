@@ -5,11 +5,7 @@ use serde_json::Value;
 use std::{collections::BTreeMap, path::Path};
 
 mod change_write;
-#[cfg(any(test, feature = "test-support"))]
-mod import;
 mod materials;
-#[cfg(any(test, feature = "test-support"))]
-mod offline;
 pub mod terminal_capture;
 pub(crate) mod upgrade_v21;
 mod workspace_recovery;
@@ -22,8 +18,6 @@ mod repository;
 pub(crate) mod write;
 pub use repository::AuthorityRepository;
 pub mod owner;
-#[cfg(test)]
-pub(crate) use owner::read_lease;
 pub(crate) use owner::read_owned_expected;
 pub use owner::{OwnerReadError, READ_DEADLINE, read_owned};
 
@@ -137,27 +131,4 @@ impl AuthorityReader {
     pub fn definition(&self, id: &str) -> Result<Option<Value>, AuthorityError> {
         read::definition(&self.0, id)
     }
-}
-
-#[cfg(test)]
-pub(crate) fn verify_connection(connection: &Connection) -> Result<(), AuthorityError> {
-    let version: i64 = connection
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(error)?;
-    if version != 6 {
-        return Err(error(crate::error::ErrorInput::message(format!(
-            "Unsupported Authority schema {version}; stop the app and explicitly convert the complete project data collection before activation"
-        ))));
-    }
-    let imported: i64 = connection
-        .query_row(
-            "SELECT imported FROM authority_storage_meta WHERE singleton=1",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(error)?;
-    if imported != 1 {
-        return Err(error("Authority import has not been verified"));
-    }
-    Ok(())
 }

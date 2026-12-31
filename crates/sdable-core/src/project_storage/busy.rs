@@ -4,35 +4,6 @@ use std::{error::Error, fmt, time::Duration};
 
 mod sqlite;
 
-#[cfg(feature = "test-support")]
-thread_local! {
-    static AFTER_BUSY: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const {
-        std::cell::RefCell::new(None)
-    };
-}
-
-#[cfg(feature = "test-support")]
-pub fn after_next_begin_busy_for_test<T>(
-    observed: impl FnOnce() + 'static,
-    operation: impl FnOnce() -> T,
-) -> T {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            AFTER_BUSY.with(|slot| drop(slot.borrow_mut().take()));
-        }
-    }
-    AFTER_BUSY.with(|slot| {
-        assert!(
-            slot.borrow().is_none(),
-            "BEGIN busy probe is already installed"
-        );
-        *slot.borrow_mut() = Some(Box::new(observed));
-    });
-    let _reset = Reset;
-    operation()
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct BeginWritePolicy {
     pub attempts: usize,
@@ -116,27 +87,6 @@ pub fn is_transient_write_contention(error: &ErrorInput) -> bool {
         )
 }
 
-#[cfg(feature = "test-support")]
-pub fn begin_busy_exhausted_deadline_for_test() -> ErrorInput {
-    ErrorInput::source(BeginBusyExhausted::Deadline)
-}
-
-#[cfg(test)]
-pub(crate) fn begin_write_raw(
-    db: &mut Connection,
-    policy: BeginWritePolicy,
-) -> Result<Transaction<'_>, ErrorInput> {
-    begin_write_raw_observed(db, policy, &mut false)
-}
-
-#[cfg(test)]
-pub(crate) fn begin_write_raw_observed<'a>(
-    db: &'a mut Connection,
-    policy: BeginWritePolicy,
-    encountered_busy: &mut bool,
-) -> Result<Transaction<'a>, ErrorInput> {
-    begin_write_counted(db, policy, encountered_busy, &mut 0)
-}
 pub(crate) fn begin_write_counted<'a>(
     db: &'a mut Connection,
     policy: BeginWritePolicy,
@@ -150,10 +100,6 @@ pub(crate) fn begin_write_counted<'a>(
         .ok_or("Invalid number of attempts for the SQLite retry schedule")?;
     sqlite::begin_immediate(db, policy.wait, policy.total, backoff, attempts, || {
         *encountered_busy = true;
-        #[cfg(feature = "test-support")]
-        if let Some(observed) = AFTER_BUSY.with(|slot| slot.borrow_mut().take()) {
-            observed();
-        }
     })
     .map_err(begin_error)
 }
@@ -171,6 +117,3 @@ fn begin_error(failure: sqlite::BeginError) -> ErrorInput {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

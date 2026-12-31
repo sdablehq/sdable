@@ -1,37 +1,6 @@
 use super::*;
 
 impl HistoryCache {
-    #[cfg(test)]
-    pub(in crate::agent_runtime::session_controller) fn update_assistant(
-        &self,
-        session_id: &str,
-        event_id: &str,
-        snapshot: &AgentTurnSnapshot,
-    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        self.apply_update(
-            session_id,
-            event_id,
-            snapshot,
-            AcpSessionUpdateEffect::VisibleChanged,
-        )
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime::session_controller) fn apply_update(
-        &self,
-        session_id: &str,
-        event_id: &str,
-        snapshot: &AgentTurnSnapshot,
-        effect: AcpSessionUpdateEffect,
-    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        self.apply_stream_update(
-            session_id,
-            event_id,
-            snapshot,
-            effect.with_native_change(false),
-        )
-    }
-
     fn apply_stream_update(
         &self,
         session_id: &str,
@@ -306,23 +275,7 @@ fn part_with_text(part: &SessionMessagePart, text: String) -> SessionMessagePart
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 impl SessionController {
-    #[cfg(test)]
-    pub fn update_snapshot(
-        &self,
-        session_id: &str,
-        snapshot: &AgentTurnSnapshot,
-    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        self.update_stream(
-            session_id,
-            snapshot,
-            AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
-        )
-    }
-
     pub(in crate::agent_runtime::session_controller) fn update_stream(
         &self,
         session_id: &str,

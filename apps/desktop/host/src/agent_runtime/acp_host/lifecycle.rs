@@ -7,14 +7,6 @@ enum CloseScope {
 }
 
 impl AcpHost {
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn cached_bridge_for_test(
-        &self,
-        session_id: &str,
-    ) -> Option<Arc<AcpMcpBridge>> {
-        self.bridges.lock().unwrap().get(session_id).cloned()
-    }
-
     pub(in crate::agent_runtime) fn release_completed_runtime_indexes(
         &self,
         session_id: &str,
@@ -155,16 +147,6 @@ impl AcpHost {
         }
         sessions.remove(session_id);
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn stop_session_runtime(
-        &self,
-        session_id: &str,
-    ) -> Result<(), ErrorInput> {
-        self.owners.stop_session(session_id, |_| Ok(()))?;
-        self.release_closed_sessions(&[session_id.to_owned()])?;
-        self.owners.finish_session_close(&[session_id.to_owned()])
     }
 
     pub(in crate::agent_runtime) fn release_closed_sessions(

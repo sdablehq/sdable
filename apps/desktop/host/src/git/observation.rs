@@ -15,12 +15,6 @@ fn project_status(mut status: worktree_git::Status) -> GitObservation {
     }
 }
 
-#[cfg(test)]
-pub(super) fn parse_status(bytes: &[u8]) -> Result<GitObservation, GitMaterialError> {
-    let status = worktree_git::parse_status::<GitMaterialError>(bytes)?;
-    Ok(project_status(status))
-}
-
 impl Operation {
     pub(super) fn observe(&self, source_path: &Path) -> Result<GitObservation, GitMaterialError> {
         if !source_path.is_dir() {

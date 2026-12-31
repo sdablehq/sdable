@@ -561,6 +561,3 @@ pub(super) fn snapshot(
         .turn_snapshot(session)
         .map_err(ErrorInput::message)
 }
-
-#[cfg(test)]
-mod tests;

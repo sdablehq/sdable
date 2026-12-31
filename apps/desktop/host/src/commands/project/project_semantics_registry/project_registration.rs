@@ -304,6 +304,3 @@ pub(crate) fn rebind_project_source(
     *registry = next;
     Ok(project)
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

@@ -681,10 +681,3 @@ pub(crate) fn decode<T: Serialize + DeserializeOwned, E: Into<ErrorInput>>(
         revision: envelope.revision,
     })
 }
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/managed_storage/tests.rs"]
-mod tests;
-
-#[cfg(test)]
-mod typed_validation_tests;

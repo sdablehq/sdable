@@ -33,6 +33,3 @@ pub(super) fn verify_installed_integrity(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

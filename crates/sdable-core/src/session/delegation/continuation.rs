@@ -145,7 +145,3 @@ impl SessionStore {
         Ok(source)
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/sdable-core/session/delegation/continuation/tests.rs"]
-mod tests;

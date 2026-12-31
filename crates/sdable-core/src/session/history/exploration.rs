@@ -395,6 +395,3 @@ pub(super) fn observe(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

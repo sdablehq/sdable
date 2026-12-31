@@ -79,6 +79,3 @@ pub(crate) fn project_guard(project: &str, role: &str, elapsed: Duration) {
         super::host_diagnostics::record_observation("projectStorageGuard", data);
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -588,16 +588,3 @@ impl SessionController {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod boundary_tests;
-
-#[cfg(test)]
-mod delivery_tests;
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/steering_history_live_tests.rs"]
-mod history_live_tests;

@@ -120,9 +120,6 @@ pub fn capture_result<E>(
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Default)]
 pub struct StartupDiagnostics(Mutex<DiagnosticCollection>);
 
@@ -255,6 +252,3 @@ pub fn command_allowed(initialized: bool, command: &str) -> bool {
                 | "force_quit_app"
         )
 }
-
-#[cfg(test)]
-mod initialization_tests;

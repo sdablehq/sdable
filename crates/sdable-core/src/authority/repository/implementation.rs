@@ -78,6 +78,3 @@ impl AuthorityRepository {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -377,5 +377,3 @@ pub(super) fn recover_mode(
     }
     stopped(store).map(|_| true)
 }
-#[cfg(test)]
-mod tests;

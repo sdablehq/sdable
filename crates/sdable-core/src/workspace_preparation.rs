@@ -250,7 +250,3 @@ impl RuntimeStore {
         count
     }
 }
-
-#[cfg(test)]
-#[path = "workspace_preparation/tests.rs"]
-mod tests;

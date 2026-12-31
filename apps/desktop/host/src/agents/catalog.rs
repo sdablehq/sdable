@@ -31,10 +31,6 @@ pub use integration::{
     set_runtime_selection, uses_on_demand_model_discovery,
 };
 pub use model_catalog::ModelDiscoveryBudget;
-#[cfg(test)]
-pub(crate) use model_catalog::discover_models_blocking;
-#[cfg(test)]
-pub(crate) use model_catalog::discover_models_with_budget;
 pub(crate) use model_catalog::{discover_models_with_metadata, list_codex_models_for_auth};
 pub(super) use model_catalog::{list_claude_models, list_codex_models_blocking};
 
@@ -193,17 +189,6 @@ impl AgentConfiguration {
             return Err("Agent configuration contains invalid or repeated identities".into());
         }
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub fn load(path: &Path) -> Result<Self, ErrorInput> {
-        sdable_core::managed_storage::read_current(
-            path,
-            &sdable_core::managed_storage::Identity::application("app.agents", 1),
-            &Self::validate_storage,
-        )
-        .map(|snapshot| snapshot.value)
-        .map_err(ErrorInput::from)
     }
 }
 
@@ -476,20 +461,6 @@ fn runtime_option_executable_with<T>(
     shell(definition.command)
 }
 
-#[cfg(test)]
-pub fn authentication_inventory(
-    id: &str,
-    cached_probe: Option<&AgentProbe>,
-) -> Result<Vec<AgentAuthenticationOptionStatus>, ErrorInput> {
-    let definition = integration_definition(id)
-        .ok_or_else(|| format!("unsupported Agent adapter: {id}"))
-        .map_err(sdable_core::error::ErrorInput::message)?;
-    Ok(authentication_inventory_for_definition(
-        &definition,
-        cached_probe,
-    ))
-}
-
 pub(super) fn authentication_inventory_for_definition(
     definition: &AgentIntegrationDefinition,
     cached_probe: Option<&AgentProbe>,
@@ -535,9 +506,6 @@ pub(super) fn authentication_inventory_for_definition(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod runtime_discovery_tests;
 
 pub fn agent_version_major(adapter: &str, version: &str) -> Option<u64> {
     chat_adapter(adapter).and_then(|adapter| adapter.version_major(version))

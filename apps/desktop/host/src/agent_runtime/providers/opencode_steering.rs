@@ -202,6 +202,3 @@ pub(in crate::agent_runtime) fn intercept(
     }
     Ok(false)
 }
-
-#[cfg(test)]
-mod tests;

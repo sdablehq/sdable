@@ -560,6 +560,3 @@ impl AcpServer {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

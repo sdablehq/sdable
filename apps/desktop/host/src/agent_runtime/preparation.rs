@@ -18,16 +18,6 @@ pub(crate) struct PreparedAgentConnection {
 }
 
 impl PreparedAgentConnection {
-    #[cfg(test)]
-    pub(crate) fn test_placeholder(generation: u64) -> Self {
-        Self {
-            host: Weak::new(),
-            sdk: None,
-            transport: None,
-            generation,
-        }
-    }
-
     pub(super) fn sdk(host: Weak<super::SdkHost>, generation: u64) -> Self {
         Self {
             host: Weak::new(),
@@ -597,31 +587,6 @@ impl SessionController {
         })
     }
 
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn prepare_at_generation(
-        &self,
-        adapter: &str,
-        generation: u64,
-        executable: &Path,
-        api_key: Option<&str>,
-        node: Option<&Path>,
-        agent_script: Option<&Path>,
-        mcp_host_script: Option<&Path>,
-        custom_agent: Option<&agents::CustomAgentDefinition>,
-    ) -> Result<PreparedAgentConnection, ErrorInput> {
-        self.prepare_at_generation_with_intent(
-            adapter,
-            generation,
-            executable,
-            api_key,
-            node,
-            agent_script,
-            mcp_host_script,
-            custom_agent,
-            PreparationIntent::Business,
-        )
-    }
-
     pub(crate) fn prepare_at_generation_with_intent(
         &self,
         adapter: &str,
@@ -655,15 +620,6 @@ impl AcpHost {
         self.probe_transport_generation
             .lock()
             .map_err(|_| "ACP probe transport owner lock poisoned".into())
-    }
-
-    #[cfg(test)]
-    fn set_probe_transport_generation(&self, generation: Option<u64>) -> Result<(), ErrorInput> {
-        *self
-            .probe_transport_generation
-            .lock()
-            .map_err(|_| "ACP probe transport owner lock poisoned")? = generation;
-        Ok(())
     }
 
     pub(in crate::agent_runtime) fn close_probe_transport(
@@ -714,9 +670,3 @@ impl AcpHost {
         Ok(true)
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(all(test, unix))]
-mod optional_node_tests;

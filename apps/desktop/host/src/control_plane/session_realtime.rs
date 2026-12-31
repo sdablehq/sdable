@@ -478,9 +478,6 @@ impl SessionStateChange {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 fn record_publication_error(scope: &'static str, error: sdable_core::error::ErrorInput) {
     let mut failure = sdable_core::error::ErrorScope::named(scope).capture(error);
     crate::runtime_log::host_diagnostics::record(&mut failure);

@@ -1,7 +1,5 @@
 
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use std::fs;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +32,3 @@ impl PreferenceStore {
         self.setup_guide.clone()
     }
 }
-
-#[cfg(test)]
-mod tests;

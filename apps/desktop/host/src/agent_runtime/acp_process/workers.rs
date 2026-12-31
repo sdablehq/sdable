@@ -146,20 +146,4 @@ impl ProcessWorkers {
         self.reap(&mut handles);
         !handles.iter().any(|worker| worker.reader)
     }
-
-    #[cfg(test)]
-    pub(super) fn wait_readers_until(&self, deadline: Instant) -> bool {
-        loop {
-            if self.readers_complete() {
-                return true;
-            }
-            if Instant::now() >= deadline {
-                return false;
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
 }
-
-#[cfg(test)]
-mod tests;

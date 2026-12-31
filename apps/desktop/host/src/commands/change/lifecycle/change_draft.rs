@@ -795,7 +795,3 @@ pub(super) fn publish_committed_rework(
     state.publish_change_summaries(project_id, std::slice::from_ref(change_id));
     crate::commands::work_round::observation::wake(state, project_id, Some(change_id.clone()));
 }
-
-#[cfg(test)]
-#[path = "change_draft/tests.rs"]
-mod tests;

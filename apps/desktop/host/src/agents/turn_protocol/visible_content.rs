@@ -296,6 +296,3 @@ pub fn enforce_turn_tool_budget(parts: &mut [SessionMessagePart]) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

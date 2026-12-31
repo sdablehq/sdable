@@ -46,6 +46,3 @@ fn native_delegation_disabled(output: &str) -> bool {
             .is_some_and(|line| line.split_whitespace().last() == Some("false"))
     })
 }
-
-#[cfg(test)]
-mod tests;

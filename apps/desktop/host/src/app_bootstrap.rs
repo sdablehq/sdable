@@ -94,8 +94,6 @@ pub fn run() {
             }
             restore_main_window(app.handle());
             startup_preparation::StartupPreparation::start_application(app.handle().clone());
-            #[cfg(feature = "native-acceptance-test-support")]
-            crate::native_preview::start_acceptance(app.handle());
             Ok(())
         })
         .invoke_handler(|invoke| crate::response::native::invoke(invoke, |invoke: crate::response::native::Invoke| {

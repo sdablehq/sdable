@@ -110,8 +110,3 @@ pub(super) fn command_output_checked(
                 .into()
         })
 }
-
-#[cfg(test)]
-pub(crate) mod test_executor;
-#[cfg(test)]
-mod tests;

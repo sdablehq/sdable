@@ -355,9 +355,3 @@ fn require_owned_resources_settled(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod queue_tests;

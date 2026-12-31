@@ -10,31 +10,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const MEMBER_CREATION_LIMIT: usize = 4;
 
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) mod member_creation_sync {
-    use std::sync::{Arc, Mutex, OnceLock};
-
-    type Hook = Arc<dyn Fn(&str) + Send + Sync>;
-
-    fn slot() -> &'static Mutex<Option<Hook>> {
-        static SLOT: OnceLock<Mutex<Option<Hook>>> = OnceLock::new();
-        SLOT.get_or_init(|| Mutex::new(None))
-    }
-
-    pub(crate) fn install(hook: Option<Hook>) {
-        if let Ok(mut slot) = slot().lock() {
-            *slot = hook;
-        }
-    }
-
-    pub(super) fn observe(plan: &str) {
-        let hook = slot().lock().ok().and_then(|slot| slot.clone());
-        if let Some(hook) = hook {
-            hook(plan);
-        }
-    }
-}
-
 pub(super) fn member_workers(jobs: usize) -> usize {
     let parallel = std::thread::available_parallelism().map_or(2, |value| value.get());
     jobs.min(parallel.clamp(2, MEMBER_CREATION_LIMIT))
@@ -286,8 +261,6 @@ fn create_members(
 ) -> Result<Vec<InitiativeConfirmationMember>, ErrorInput> {
     let jobs = member_jobs(repository, plans, version, pending, skipped)?;
     run_members(&jobs, |job| {
-        #[cfg(feature = "definition-command-test-support")]
-        member_creation_sync::observe(&job.plan_id);
         project_plan_confirmation::create_initiative_member(
             state,
             project,

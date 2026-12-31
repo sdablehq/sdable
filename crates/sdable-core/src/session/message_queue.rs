@@ -878,12 +878,6 @@ impl SessionStore {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod continuation_tests;
-
 pub(super) fn queue_transcript_anchor_id(turn: &TurnId) -> String {
     format!("user:{}", turn.as_str())
 }

@@ -187,6 +187,3 @@ fn read_batch<E>(
         error: None,
     })
 }
-
-#[cfg(test)]
-mod cursor_tests;

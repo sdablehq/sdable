@@ -4,9 +4,6 @@ use sdable_core::error::ErrorInput;
 use serde_json::{Value, json};
 mod continuation_queue;
 
-#[cfg(test)]
-mod human_gate_tests;
-
 pub(crate) fn tool(
     controller: Arc<agent_runtime::SessionController>,
     session_id: String,

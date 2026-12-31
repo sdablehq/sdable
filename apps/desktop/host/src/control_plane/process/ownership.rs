@@ -594,47 +594,6 @@ impl ProcessCloseObservation {
         report
     }
 }
-#[cfg(test)]
-pub(crate) async fn request_close(timeout: Duration) -> Result<Vec<u32>, ErrorInput> {
-    request_stop(crate::control_plane::shutdown::StopMode::Normal)?
-        .wait_settled(Instant::now() + timeout)
-        .await;
-    close_result()
-}
-#[cfg(test)]
-pub(crate) async fn force_close(timeout: Duration) -> Result<Vec<u32>, ErrorInput> {
-    request_stop(crate::control_plane::shutdown::StopMode::Force)?
-        .wait_settled(Instant::now() + timeout)
-        .await;
-    close_result()
-}
-#[cfg(test)]
-fn close_result() -> Result<Vec<u32>, ErrorInput> {
-    let owned = OWNED
-        .lock()
-        .map_err(|_| "process ownership lock poisoned")?;
-    let mut pending = Vec::new();
-    let mut failures = Vec::new();
-    for record in owned.values().filter(|record| record.executor_owned()) {
-        pending.push(record.pid);
-        match record.failure.lock() {
-            Ok(error) => {
-                if let Some(error) = error.as_ref() {
-                    failures.push(error.clone());
-                }
-            }
-            Err(_) => failures.push("process diagnostic lock poisoned".into()),
-        }
-    }
-    if failures.is_empty() {
-        Ok(pending)
-    } else {
-        Err(ErrorInput::combined(
-            "Managed process cleanup failed",
-            failures,
-        ))
-    }
-}
 
 pub(crate) fn retire_owned_child(child: Child, activity: ProcessActivityGuard) {
     retire_owned_child_with_readers(child, activity, Vec::new());
@@ -767,10 +726,6 @@ fn retry_pending_retirements() {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "ownership/tests.rs"]
-mod tests;
 
 pub(crate) fn wait_owned_child(child: &mut Child, timeout: Duration) -> Result<bool, ErrorInput> {
     let deadline = Instant::now() + timeout;

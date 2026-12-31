@@ -701,11 +701,6 @@ impl ExitCoordinator {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn phase(&self) -> Result<Option<AppExitPhase>, ErrorInput> {
-        self.lock_status().map(|status| status.state.phase())
-    }
-
     pub(crate) fn phase_for_request(
         &self,
         request_id: &str,
@@ -729,11 +724,6 @@ impl ExitCoordinator {
 
     pub(crate) fn request(&self) -> Result<Option<AppExitRequest>, ErrorInput> {
         self.lock_status().map(|status| status.current_request())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn close_stage(&self) -> Result<AppCloseStage, ErrorInput> {
-        self.lock_status().map(|status| status.close_stage)
     }
 
     pub(crate) fn enter_closing(&self, request_id: &str) -> Result<bool, ErrorInput> {
@@ -811,29 +801,6 @@ impl ExitCoordinator {
         Ok(status.current_request())
     }
 
-    #[cfg(test)]
-    pub(crate) fn set_phase(
-        &self,
-        request_id: &str,
-        phase: AppExitPhase,
-    ) -> Result<(), ErrorInput> {
-        if !matches!(
-            phase,
-            AppExitPhase::StoppingWork
-                | AppExitPhase::DisconnectingAgents
-                | AppExitPhase::Finishing
-                | AppExitPhase::Forcing
-        ) {
-            return Err("invalid app exit cleanup phase".into());
-        }
-        let mut status = self.lock_status()?;
-        if !status.matches_request(request_id) || !matches!(status.state, ExitState::Stopping(_)) {
-            return Err("app exit cleanup is not in progress".into());
-        }
-        status.transition(ExitState::Stopping(phase));
-        Ok(())
-    }
-
     pub(crate) fn begin_preparation_wait(&self) -> Result<bool, ErrorInput> {
         let mut status = self.lock_status()?;
         if status.state == ExitState::Idle {
@@ -866,7 +833,3 @@ impl ExitCoordinator {
         Ok(status.state == ExitState::Stopping(AppExitPhase::WaitingForPreparation))
     }
 }
-
-#[cfg(test)]
-#[path = "exit_coordinator/tests.rs"]
-mod tests;

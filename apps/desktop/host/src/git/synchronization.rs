@@ -73,46 +73,6 @@ impl GitSession {
         }
         Ok(material)
     }
-
-    #[cfg(test)]
-    pub(crate) fn synchronize_managed_worktree(
-        &self,
-        workspace: &Path,
-        target: &str,
-    ) -> Result<ManagedWorktreeSynchronization, GitMaterialError> {
-        let material = self.read_material(workspace)?;
-        if material.operation != GitWorktreeOperation::None {
-            return Ok(ManagedWorktreeSynchronization::Precondition(
-                if material.conflicts.is_empty() {
-                    GitPreconditionResult::in_progress(
-                        workspace,
-                        material.operation,
-                        material.conflicts,
-                    )
-                } else {
-                    GitPreconditionResult::conflict(workspace, material.conflicts)
-                },
-            ));
-        }
-        let resources = self
-            .workspace_resources(workspace)?
-            .ok_or_else(|| GitMaterialError::ReadFailed("Fixture workspace disappeared".into()))?;
-        let verified = VerifiedWorkspace {
-            id: "fixture".into(),
-            path: resources.workspace,
-            common_dir: resources.common_dir,
-            git_dir: resources.git_dir,
-            branch: material.branch.ok_or_else(|| {
-                GitMaterialError::WorkspaceIdentityMismatch("Fixture branch is missing".into())
-            })?,
-            head: material.head,
-        };
-        let basis = self.synchronization_basis(&verified, target)?;
-        self.with_operation("synchronize_workspace")
-            .with_write(&basis.workspace, |operation| {
-                operation.synchronize_workspace(&basis)
-            })
-    }
 }
 impl Operation {
     pub(crate) fn synchronize_workspace(

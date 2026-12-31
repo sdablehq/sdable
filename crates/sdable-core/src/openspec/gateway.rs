@@ -10,9 +10,6 @@ use std::{
     time::Duration,
 };
 
-#[cfg(test)]
-const OPENSPEC_PACKAGE: &str = "@fission-ai/openspec";
-
 pub(super) enum OpenSpecCommand<'a> {
     Init {
         language: Option<&'a str>,
@@ -188,20 +185,6 @@ impl OpenSpecGateway {
             manifest.package,
             manifest.version,
             manifest_digest,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) fn from_paths(
-        node_command: &Path,
-        cli_path: &Path,
-    ) -> Result<Self, OpenSpecRuntimeError> {
-        Self::from_paths_with_identity(
-            node_command,
-            cli_path,
-            OPENSPEC_PACKAGE.into(),
-            "explicit".into(),
-            "explicit".into(),
         )
     }
 
@@ -499,7 +482,3 @@ fn command_error(
     ))
     .with_cause(error)
 }
-
-#[cfg(test)]
-#[path = "gateway/tests.rs"]
-mod tests;

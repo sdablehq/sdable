@@ -18,10 +18,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-#[cfg(test)]
-mod fixture;
-#[cfg(test)]
-use std::{fs, io, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -293,32 +289,6 @@ pub enum AcceptBasisApplicability {
 }
 
 impl CandidateStore {
-    #[cfg(test)]
-    pub fn load(path: &Path) -> Result<Self, CandidateError> {
-        match fs::read_to_string(path) {
-            Ok(contents) => serde_json::from_str(&contents)
-                .map_err(|error| CandidateError::Persistence(error.to_string())),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(CandidateError::Persistence(error.to_string())),
-        }
-    }
-
-    #[cfg(test)]
-    pub fn persist(&self, path: &Path) -> Result<(), CandidateError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| CandidateError::Persistence(error.to_string()))?;
-        }
-        let contents = serde_json::to_string_pretty(self)
-            .map_err(|error| CandidateError::Persistence(error.to_string()))?;
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, contents)
-            .map_err(|error| CandidateError::Persistence(error.to_string()))?;
-        fs::rename(&temporary, path)
-            .map_err(|error| CandidateError::Persistence(error.to_string()))?;
-        Ok(())
-    }
-
     pub fn seal_exact(
         &mut self,
         project_id: &ProjectId,
@@ -646,6 +616,3 @@ fn stable_id(payload: &str) -> String {
     digest.update(payload.as_bytes());
     format!("candidate:{:x}", digest.finalize())
 }
-
-#[cfg(test)]
-mod tests;

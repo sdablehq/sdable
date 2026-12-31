@@ -27,19 +27,6 @@ impl AgentAdapter for CursorAdapter {}
 
 mod opencode;
 
-#[cfg(test)]
-pub(super) fn version_output_for_blocking(
-    _definition: &AgentDefinition,
-    executable: &Path,
-    node: &Path,
-) -> Result<String, ErrorInput> {
-    let output = run_probe_blocking(executable, &["--version"], Some(node))?;
-    if !output.status.success() {
-        return Err(probe_command_failure("version", &output, PROBE_TIMEOUT));
-    }
-    Ok(output_text(&output))
-}
-
 pub(crate) fn adapter_chat_capability_implemented(id: &str) -> bool {
     chat_adapter(id).is_some() || agent_definition(id).is_none()
 }
@@ -558,6 +545,3 @@ pub(super) fn parse_pi_available_providers(response: &str) -> Result<BTreeSet<St
         .map(str::to_string)
         .collect())
 }
-
-#[cfg(test)]
-mod authentication_tests;

@@ -1,17 +1,6 @@
 use super::*;
 
 impl AcpProcessOwners {
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn spawn(
-        &self,
-        command: &mut Command,
-        label: &str,
-        session_id: &str,
-        provider: &'static dyn providers::ProviderLocalHooks,
-    ) -> Result<(Arc<AcpProcess>, ChildStdout, ChildStderr), ErrorInput> {
-        self.spawn_for_owner(command, label, session_id, provider, false, None, None)
-    }
-
     pub(in crate::agent_runtime) fn spawn_for_owner(
         &self,
         command: &mut Command,
@@ -64,10 +53,6 @@ impl AcpProcessOwners {
             })?;
         super::super::acp_process_tree::configure(command);
         let mut child = command.spawn().map_err(ErrorInput::from)?;
-        #[cfg(test)]
-        {
-            state.spawned_processes += 1;
-        }
         let pid = child.id();
         let scope = ProcessScope::establish(pid)
             .map_err(|error| ErrorScope::named("agentTransportFailed").capture(error));

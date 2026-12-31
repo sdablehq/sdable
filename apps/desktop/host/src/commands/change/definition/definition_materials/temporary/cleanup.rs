@@ -1,12 +1,6 @@
 use super::*;
 use crate::resource_owner;
 
-#[cfg(test)]
-pub(super) fn recover(execution: &Execution, git: &GitSession) -> Result<(), ErrorInput> {
-    let source = execution.snapshot()?.source;
-    git.with_workspace_cleanup(&source, |operation| recover_scoped(execution, operation))
-}
-
 pub(super) fn recover_scoped(
     execution: &Execution,
     git: &crate::git::Operation,

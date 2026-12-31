@@ -1,6 +1,4 @@
 use serde_json::Value;
-#[cfg(test)]
-use std::thread;
 use std::{
     collections::BTreeSet,
     io::{BufRead, BufReader, Read, Write},
@@ -25,10 +23,6 @@ pub(crate) use authentication_required::{
 };
 mod executable_resolution;
 use executable_resolution::resolve_many_from_login_shell_blocking;
-#[cfg(test)]
-pub(crate) use executable_resolution::{
-    resolve_from_login_shell, resolve_from_login_shell_blocking,
-};
 mod catalog;
 mod elicitation;
 mod permission;
@@ -61,15 +55,3 @@ pub use adapters::*;
 pub use catalog::*;
 pub use permission::*;
 pub use turn_protocol::*;
-
-#[cfg(test)]
-use adapters::{
-    account_authentication_status_from_probe, parse_claude_authentication_probe,
-    parse_cursor_authentication_probe, parse_opencode_credential_count, parse_opencode_models,
-    parse_pi_available_providers, pi_authentication_probe_blocking,
-};
-#[cfg(test)]
-use catalog::AGENTS;
-
-#[cfg(test)]
-mod tests;

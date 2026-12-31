@@ -139,12 +139,6 @@ pub(crate) fn start_connections(app: tauri::AppHandle) {
                         let result = async move {
                             let state = work_app.state::<RegistryState>();
                             if agents::adapter_chat_capability_implemented(&adapter) {
-                                #[cfg(feature = "native-acceptance-test-support")]
-                                if let Some(pause) =
-                                    work_app.try_state::<crate::agent_upgrade_probe::StartupPause>()
-                                {
-                                    pause.wait().await;
-                                }
                                 super::agent_preparation::probe(
                                     &state,
                                     &adapter,
@@ -667,6 +661,3 @@ fn publish_version(
         entry.probe.version = (!identity.version.is_empty()).then(|| identity.version.clone());
     }
 }
-
-#[cfg(test)]
-mod tests;

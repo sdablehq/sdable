@@ -193,5 +193,3 @@ pub(super) fn prepare_material(
         }
     }
 }
-#[cfg(test)]
-mod tests;

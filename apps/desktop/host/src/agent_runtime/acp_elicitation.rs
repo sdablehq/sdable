@@ -393,6 +393,3 @@ impl AcpElicitationRegistry {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

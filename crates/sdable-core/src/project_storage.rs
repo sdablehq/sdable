@@ -1,16 +1,10 @@
 pub(crate) mod busy;
 pub(crate) use busy::BeginWritePolicy;
-#[cfg(feature = "test-support")]
-pub use busy::after_next_begin_busy_for_test;
-#[cfg(feature = "test-support")]
-pub use busy::begin_busy_exhausted_deadline_for_test;
 pub use busy::is_transient_write_contention;
 pub mod observation;
 mod read;
 pub(crate) use read::read_transaction;
 pub(crate) mod service;
-#[cfg(test)]
-pub(crate) use service::begin_write;
 pub(crate) use service::fence_existing;
 pub use service::{WriteAdmissionError, activate_project_storage, close_project_storage};
 pub(crate) use service::{
@@ -301,6 +295,3 @@ pub fn bind_new_database_owner(db: &mut Connection, project: &ProjectId) -> Resu
     }
     transaction.commit().map_err(failure)
 }
-
-#[cfg(test)]
-mod tests;

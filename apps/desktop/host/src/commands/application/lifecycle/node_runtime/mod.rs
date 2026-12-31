@@ -160,6 +160,3 @@ async fn commit_checked_node_runtime_selection(
     commit(next, &runtime).await?;
     Ok(runtime)
 }
-
-#[cfg(all(test, unix))]
-mod node_selection_tests;

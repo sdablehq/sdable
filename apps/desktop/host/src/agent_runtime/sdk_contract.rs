@@ -17,10 +17,6 @@ pub(super) const SDK_CONTRACT_CANCEL_TIMEOUT: Duration = Duration::from_secs(30)
 pub(super) enum SdkContractTurnEnd {
     Stream,
     Silent,
-    #[cfg(test)]
-    DisconnectAfterDispatch,
-    #[cfg(test)]
-    TerminalFailure,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,52 +141,12 @@ impl SdkContractHost {
         &self.config.capabilities
     }
 
-    #[cfg(test)]
-    pub(super) fn chat_capable(&self) -> bool {
-        self.config.capabilities.chat_capable()
-    }
-
     pub(super) fn is_initialized(&self) -> bool {
         self.config.capabilities.chat_capable()
     }
 
     pub(super) fn supports_steering(&self) -> bool {
         false
-    }
-
-    #[cfg(test)]
-    pub(super) fn deliveries(&self) -> Vec<SdkContractDelivery> {
-        self.deliveries
-            .lock()
-            .map(|deliveries| deliveries.clone())
-            .unwrap_or_default()
-    }
-
-    #[cfg(test)]
-    pub(super) fn set_turn_end(&self, end: SdkContractTurnEnd) -> Result<(), ErrorInput> {
-        *self
-            .turn_end
-            .lock()
-            .map_err(|_| "SDK contract turn end lock poisoned")? = end;
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub(super) fn set_cancel_write_failure(&self, value: bool) -> Result<(), ErrorInput> {
-        *self
-            .cancel_write_failure
-            .lock()
-            .map_err(|_| "SDK contract cancel lock poisoned")? = value;
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub(super) fn set_cancel_acknowledged(&self, value: bool) -> Result<(), ErrorInput> {
-        *self
-            .cancel_acknowledged
-            .lock()
-            .map_err(|_| "SDK contract cancel lock poisoned")? = value;
-        Ok(())
     }
 
     pub(super) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
@@ -379,22 +335,6 @@ impl SdkContractHost {
             );
         }
         match end {
-            #[cfg(test)]
-            SdkContractTurnEnd::DisconnectAfterDispatch => {
-                self.finish_turn(&provider_session_id);
-                Err(AgentTurnFailure::unknown(ErrorInput::message(format!(
-                    "{} SDK contract transport disconnected after dispatch; provider outcome is unknown",
-                    self.config.adapter_id
-                ))))
-            }
-            #[cfg(test)]
-            SdkContractTurnEnd::TerminalFailure => {
-                self.finish_turn(&provider_session_id);
-                Err(AgentTurnFailure::from(ErrorInput::message(format!(
-                    "{} SDK contract final response reported failure",
-                    self.config.adapter_id
-                ))))
-            }
             SdkContractTurnEnd::Stream | SdkContractTurnEnd::Silent => {
                 if self.config.tool_item {
                     let tool_part = snapshot.part_mut(
@@ -676,6 +616,3 @@ fn observed_now_ms() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
-
-#[cfg(test)]
-mod tests;

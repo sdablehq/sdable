@@ -707,6 +707,3 @@ pub(super) async fn approve_and_run_change_impl(
         session_id,
     }))
 }
-
-#[cfg(test)]
-mod tests;

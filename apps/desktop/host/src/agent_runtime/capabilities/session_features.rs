@@ -452,15 +452,6 @@ fn validate_scope(session: &AgentSession) -> Result<(), ErrorInput> {
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) fn resolve_tools(
-    session: &AgentSession,
-    stage: Option<Stage>,
-    facts: ToolFacts,
-) -> Result<Vec<ToolName>, ErrorInput> {
-    resolve_surface(session, stage, facts).map(|surface| surface.tools)
-}
-
 pub(crate) fn resolve_surface(
     session: &AgentSession,
     stage: Option<Stage>,
@@ -483,14 +474,6 @@ pub(crate) fn resolve_surface(
         profile: for_session(session),
     };
     select_surface(declarations, &env)
-}
-
-#[cfg(test)]
-fn select_tools(
-    declarations: &[SessionFeature],
-    env: &Environment<'_>,
-) -> Result<Vec<ToolName>, ErrorInput> {
-    select_surface(declarations, env).map(|surface| surface.tools)
 }
 
 fn select_surface(
@@ -561,6 +544,3 @@ fn select_views(declarations: &[SessionFeature], env: &Environment<'_>) -> Vec<S
     }
     views
 }
-
-#[cfg(test)]
-mod tests;

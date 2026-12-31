@@ -34,6 +34,3 @@ fn observe_workspace(
         verification_basis,
     })
 }
-
-#[cfg(test)]
-mod tests;

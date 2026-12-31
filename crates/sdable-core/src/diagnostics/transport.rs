@@ -149,6 +149,3 @@ fn source_chain(sources: &[Value]) -> Option<DiagnosticSource> {
     }
     cause.map(|source| *source)
 }
-
-#[cfg(test)]
-mod tests;

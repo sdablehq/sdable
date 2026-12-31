@@ -677,9 +677,3 @@ fn evidence_material(record: &crate::evidence::EvidenceRecord) -> Result<Value, 
         serde_json::to_value(record)
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod guides_tests;

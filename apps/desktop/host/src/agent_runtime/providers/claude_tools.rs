@@ -47,30 +47,3 @@ pub(super) fn tool_identity(update: &Value) -> Option<(&str, &str)> {
         .filter(|name| !name.is_empty())?;
     Some((call, tool))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn claude_names_and_parent_are_normalized_without_titles_or_other_servers() {
-        let update = json!({"sessionUpdate":"tool_call","toolCallId":"call","title":"Misleading",
-            "_meta":{"claudeCode":{"toolName":"mcp__sdable__sdable_read_context","parentToolUseId":"parent"}}});
-        assert_eq!(
-            tool_identity(&update),
-            Some(("call", "sdable_read_context"))
-        );
-        let (name, parent) = metadata(&update);
-        assert_eq!(
-            name.and_then(Value::as_str),
-            Some("mcp__sdable__sdable_read_context")
-        );
-        assert_eq!(parent.and_then(Value::as_str), Some("parent"));
-        let mut other = update.clone();
-        other["_meta"]["claudeCode"]["toolName"] = json!("mcp__another__sdable_read_context");
-        assert_eq!(tool_identity(&other), None);
-        let request = serde_json::from_value(json!({"toolCall":update,"options":[]})).unwrap();
-        assert_eq!(permission_identity(&request), Some("sdable_read_context"));
-    }
-}

@@ -23,11 +23,6 @@ mod opencode;
 mod opencode_steering;
 mod permission_presentation;
 
-#[cfg(test)]
-pub(in crate::agent_runtime) use claude::claude_acp_launch_config;
-#[cfg(test)]
-pub(in crate::agent_runtime) use codex::codex_acp_launch_config;
-
 use super::acp_contract::{
     ProviderModelSelection, ProviderPermissionMapping, SharedProviderExtensions,
 };

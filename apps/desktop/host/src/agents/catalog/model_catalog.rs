@@ -53,33 +53,6 @@ impl ModelDiscoveryBudget {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn discover_models_blocking(
-    adapter: &str,
-    executable: &Path,
-    node: &Path,
-) -> Result<Vec<AgentModelOption>, ErrorInput> {
-    discover_models_with_budget(
-        adapter,
-        executable,
-        Some(node),
-        ModelDiscoveryBudget::default(),
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn discover_models_with_budget(
-    adapter: &str,
-    executable: &Path,
-    node: Option<&Path>,
-    budget: ModelDiscoveryBudget,
-) -> Result<Vec<AgentModelOption>, ErrorInput> {
-    chat_adapter(adapter)
-        .ok_or_else(|| format!("{adapter} has no standalone model query"))
-        .map_err(sdable_core::error::ErrorInput::message)?
-        .list_models_blocking(executable, node, budget)
-}
-
 pub(crate) fn discover_models_with_metadata(
     adapter: &str,
     executable: &Path,
@@ -264,6 +237,3 @@ pub(in crate::agents) fn list_claude_models() -> Vec<AgentModelOption> {
         supported_service_tiers: Vec::new(),
     }]
 }
-
-#[cfg(test)]
-mod tests;

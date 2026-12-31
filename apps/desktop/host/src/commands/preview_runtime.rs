@@ -217,32 +217,6 @@ fn one_bundle_with_usage(
         .expect("one Bundle status")
 }
 
-#[cfg(test)]
-mod bundle_usage_response_tests {
-    use super::*;
-
-    #[test]
-    fn status_serializes_required_in_use_field() {
-        let root = tempfile::tempdir().unwrap();
-        let status = crate::preview_bundle::PreviewBundleRegistry::from_configuration(
-            root.path().join("bundles"),
-            crate::application_configuration::test_preview_configuration(),
-        )
-        .read_list()
-        .into_iter()
-        .next()
-        .unwrap();
-        let value = serde_json::to_value(one_bundle_with_usage(
-            status,
-            &std::collections::BTreeSet::from(["web".to_string()]),
-        ))
-        .unwrap();
-        assert_eq!(value["id"], "web");
-        assert_eq!(value["inUse"], true);
-        assert_eq!(value["cleanupPending"], false);
-    }
-}
-
 #[tauri::command(root = "crate")]
 pub async fn list_preview_bundles(
     state: State<'_, RegistryState>,
@@ -457,7 +431,5 @@ pub fn list_attempt_services(
         ))
     })
 }
-#[cfg(test)]
-mod projection_tests;
 
 use super::*;

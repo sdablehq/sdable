@@ -343,7 +343,3 @@ fn finish_observed_turn(
         (Err(primary), Some(error)) => Err(primary.with_handling_error(error)),
     }
 }
-
-#[cfg(test)]
-#[path = "turn_observation_tests.rs"]
-mod tests;

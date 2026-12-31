@@ -153,5 +153,3 @@ impl PreparationRequests<'_> {
         Ok(receipt)
     }
 }
-#[cfg(test)]
-mod tests;

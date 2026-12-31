@@ -1,32 +1,6 @@
 use super::*;
 use agent_transport::acp::{self, VersionError};
 impl AcpServer {
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn start(
-        config: &AcpLaunchConfig,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<Self, ErrorInput> {
-        Self::start_owned(
-            config,
-            model,
-            permission_mode,
-            "",
-            &AcpProcessOwners::default(),
-        )
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn start_owned(
-        config: &AcpLaunchConfig,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-        session_id: &str,
-        owners: &AcpProcessOwners,
-    ) -> Result<Self, ErrorInput> {
-        Self::start_for_owner(config, model, permission_mode, session_id, owners, false)
-    }
-
     pub(in crate::agent_runtime) fn start_for_owner(
         config: &AcpLaunchConfig,
         model: &str,

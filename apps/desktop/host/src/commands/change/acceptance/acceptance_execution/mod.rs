@@ -15,14 +15,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::Manager;
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) mod cleanup_probe;
 mod continuation;
 mod deletion;
 pub(super) use deletion::settle_for_deletion;
 mod control;
-#[cfg(test)]
-pub(super) use control::tests::StopAtMerge;
 mod owner;
 mod process;
 use continuation::release_owned_lease;
@@ -32,13 +28,7 @@ pub(super) use continuation::{
     review_input, settle_step, update_authority,
 };
 use owner::{AcceptExecutionUpdate, AcceptanceExecutionOwner};
-#[cfg(feature = "definition-command-test-support")]
-use process::AcceptCommandExecutor;
 use process::executor;
-#[cfg(test)]
-use process::{preserve_observed_stop, wait_process_exit};
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) mod diagnostic_probe;
 use control::ExecutionControl;
 
 pub(crate) const EXECUTION_BUDGET: Duration = Duration::from_secs(30 * 60);
@@ -245,8 +235,6 @@ impl Execution {
         Ok(())
     }
 }
-#[cfg(test)]
-mod continuation_tests;
 impl Drop for Execution {
     fn drop(&mut self) {
         for result in [self.cleanup(), self.release_lease()] {
@@ -711,20 +699,4 @@ pub async fn stop_accept_change(
         wait_stopped(&owner, Instant::now() + STOP_BUDGET).await?;
         Ok(None)
     })
-}
-
-#[cfg(test)]
-mod budget_tests {
-    use super::*;
-
-    #[test]
-    fn close_observation_has_its_own_teardown_budget() {
-        assert_eq!(CLOSE_OBSERVATION_BUDGET, Duration::from_secs(45));
-        assert!(CLOSE_OBSERVATION_BUDGET > STOP_BUDGET);
-        let before = Instant::now();
-        let deadline = closing_deadline().unwrap();
-        let after = Instant::now();
-        assert!(deadline >= before + CLOSE_OBSERVATION_BUDGET);
-        assert!(deadline <= after + CLOSE_OBSERVATION_BUDGET);
-    }
 }

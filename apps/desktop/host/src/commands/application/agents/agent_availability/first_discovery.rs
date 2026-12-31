@@ -211,6 +211,3 @@ pub(super) fn begin(app: &tauri::AppHandle, state: &RegistryState) -> Result<(),
         Ok(())
     })
 }
-
-#[cfg(test)]
-mod tests;

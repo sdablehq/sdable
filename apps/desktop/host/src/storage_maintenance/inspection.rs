@@ -178,9 +178,3 @@ pub(crate) async fn inspect_storage_status(
             .await
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod source_tests;

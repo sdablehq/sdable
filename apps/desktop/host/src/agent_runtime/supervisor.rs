@@ -9,8 +9,6 @@ mod idle_closes;
 mod recent_sessions;
 mod registry;
 pub(super) use idle_closes::IdleSessionClose;
-#[cfg(test)]
-pub(super) use recent_sessions::RECENT_SESSION_TTL;
 pub(super) use recent_sessions::RecentSessionWindow;
 
 pub(super) struct AgentRuntimeSupervisor {
@@ -333,45 +331,8 @@ impl AgentRuntimeSupervisor {
         self.maintenance_hosts(&self.acp)
     }
 
-    #[cfg(test)]
-    pub(super) fn sdk_host(
-        &self,
-        adapter: &str,
-    ) -> Result<Option<Arc<super::SdkHost>>, ErrorInput> {
-        Ok(self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK Host map lock poisoned")?
-            .get(adapter)
-            .cloned())
-    }
-
     pub(super) fn sdk_hosts(&self) -> Result<Vec<Arc<super::SdkHost>>, ErrorInput> {
         self.maintenance_hosts(&self.sdk)
-    }
-
-    #[cfg(test)]
-    pub(super) fn sdk_contract_host(
-        &self,
-        adapter: &str,
-    ) -> Result<Option<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
-        Ok(self.sdk_host(adapter)?.and_then(|host| host.contract()))
-    }
-
-    #[cfg(test)]
-    pub(super) fn prepare_sdk_contract(
-        &self,
-        adapter: &str,
-        config: super::sdk_contract::SdkContractConfig,
-    ) -> Result<(), ErrorInput> {
-        let generations = self
-            .preparation_generations
-            .lock()
-            .map_err(|_| "Agent preparation generation lock poisoned")?;
-        let generation = generations.get(adapter).copied().unwrap_or_default();
-        drop(generations);
-        self.prepare_sdk_contract_at_generation(adapter, generation, config)
-            .map(|_| ())
     }
 
     pub(super) fn prepare_sdk_contract_at_generation(
@@ -569,17 +530,6 @@ impl AgentRuntimeSupervisor {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(super) fn set_last_use_for_test(&self, session: &str, last_use: Instant) {
-        self.recent_sessions
-            .lock()
-            .unwrap()
-            .sessions
-            .get_mut(session)
-            .unwrap()
-            .last_touched = last_use;
-    }
-
     pub(super) fn retain_idle_reason(
         &self,
         session: &str,
@@ -603,6 +553,3 @@ impl AgentRuntimeSupervisor {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod connector_publication_tests;

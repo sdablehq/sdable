@@ -12,10 +12,6 @@ impl GuideController {
             stores: ProjectFiles::default(),
         }
     }
-    #[cfg(test)]
-    pub(crate) fn register(&self, project: &ProjectId, path: PathBuf) -> Result<(), ErrorInput> {
-        self.stores.register(project, path)
-    }
     pub(crate) fn register_with_lifecycle(
         &self,
         project: &ProjectId,

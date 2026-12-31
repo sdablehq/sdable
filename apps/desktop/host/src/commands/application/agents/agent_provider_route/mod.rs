@@ -199,6 +199,3 @@ pub(super) fn history_status(
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

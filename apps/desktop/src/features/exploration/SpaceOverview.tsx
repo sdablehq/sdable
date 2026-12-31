@@ -1,4 +1,3 @@
-import { locales } from "../../i18n/locales";
 import { Concept } from "../../components/ui/Concept";
 import { useWork } from "./work";
 import { useEffect, useState } from "react";
@@ -321,7 +320,7 @@ export function SpaceOverview(props: Props) {
                         next?.click();
                       }}
                     >
-                      {key === "changes" ? <Concept kind="change" plural t={locales[zh ? "zh-CN" : "en-US"]} /> : key === "experiments" ? (zh ? "探索" : "Experiments") : (zh ? "材料" : "Materials")}
+                      {key === "changes" ? <Concept kind="change" plural locale={zh ? "zh-CN" : "en-US"} /> : key === "experiments" ? (zh ? "探索" : "Experiments") : (zh ? "材料" : "Materials")}
                     </button>
                   ))}
                 </div>

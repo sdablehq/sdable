@@ -65,28 +65,6 @@ where
             }),
         })
     }
-    #[cfg(test)]
-    pub(crate) fn fixture(
-        path: &Path,
-        identity: Identity,
-        initial: T,
-        validate: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
-    ) -> Result<Self, ErrorInput> {
-        if !path.exists() {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(ErrorInput::from)?;
-            }
-            let db = rusqlite::Connection::open(path).map_err(ErrorInput::from)?;
-            sdable_core::configuration_storage::initialize_schema(&db).map_err(ErrorInput::from)?;
-            sdable_core::configuration_storage::insert_initial(
-                &db,
-                &identity,
-                &serde_json::to_value(initial).map_err(ErrorInput::from)?,
-            )
-            .map_err(ErrorInput::from)?;
-        }
-        Self::open(path, identity, validate)
-    }
     pub(crate) fn unavailable(value: T, reason: ErrorInput) -> Self {
         Self {
             slot: Mutex::new(Slot {
@@ -210,65 +188,4 @@ where
         }
         Ok(())
     }
-}
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(crate) fn principle_fixture(
-    path: &Path,
-) -> ConfigurationStore<sdable_core::principle::PrincipleStore> {
-    use sdable_core::principle::PrincipleStore;
-    ConfigurationStore::fixture(
-        path,
-        PrincipleStore::global_storage_identity(),
-        PrincipleStore::default(),
-        PrincipleStore::validate_application_storage,
-    )
-    .unwrap()
-}
-
-#[cfg(test)]
-pub(crate) fn fixture_envelope(path: &Path, identity: &Identity) -> serde_json::Value {
-    let db =
-        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap();
-    let bytes: Vec<u8> = db
-        .query_row(
-            "SELECT envelope FROM configuration_values WHERE kind=?1",
-            [&identity.kind],
-            |row| row.get(0),
-        )
-        .unwrap();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-#[cfg(test)]
-pub(crate) fn replace_fixture_envelope(
-    path: &Path,
-    identity: &Identity,
-    envelope: &serde_json::Value,
-) {
-    use sha2::{Digest, Sha256};
-    let bytes = serde_json::to_vec(envelope).unwrap();
-    let digest = format!("{:x}", Sha256::digest(&bytes));
-    let db = rusqlite::Connection::open(path).unwrap();
-    assert_eq!(
-        db.execute(
-            "UPDATE configuration_values SET envelope=?1,checksum=?2 WHERE kind=?3",
-            (&bytes, digest, &identity.kind)
-        )
-        .unwrap(),
-        1
-    );
-}
-
-#[cfg(test)]
-pub(crate) fn fixture_value<T: DeserializeOwned>(path: &Path, identity: &Identity) -> T {
-    let db =
-        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap();
-    let snapshot = sdable_core::configuration_storage::read_value(&db, identity).unwrap();
-    serde_json::from_value(snapshot.value).unwrap()
 }

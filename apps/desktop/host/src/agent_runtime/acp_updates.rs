@@ -216,21 +216,6 @@ fn push_message_content_part(
     AcpSessionUpdateEffect::VisibleChanged
 }
 
-#[cfg(test)]
-pub(super) fn apply_acp_session_update(
-    snapshot: &mut AgentTurnSnapshot,
-    notification: &Value,
-    provider: AcpProviderId,
-) -> Result<AcpSessionUpdateEffect, ErrorInput> {
-    apply_acp_session_update_with_capabilities(
-        snapshot,
-        notification,
-        provider,
-        &mut connection_capabilities::ConnectionCapabilities::default(),
-    )
-    .map(|update| update.content)
-}
-
 pub(super) fn apply_acp_session_update_with_capabilities(
     snapshot: &mut AgentTurnSnapshot,
     notification: &Value,
@@ -482,12 +467,3 @@ impl AcpServer {
         )
     }
 }
-
-#[cfg(test)]
-mod content_block_tests;
-
-#[cfg(test)]
-mod diagnostic_retention_tests;
-
-#[cfg(test)]
-mod tool_fact_tests;

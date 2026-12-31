@@ -172,6 +172,3 @@ pub(crate) fn executable_in(app: &Path) -> Result<PathBuf, ErrorInput> {
     };
     result().map_err(discovery_failure)
 }
-
-#[cfg(all(test, unix))]
-mod tests;

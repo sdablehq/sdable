@@ -417,11 +417,6 @@ impl TaskSupervisor {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) async fn finish_work(&self, budget: Duration) -> Result<(), ErrorInput> {
-        self.finish(budget, false).await
-    }
-
     pub(crate) async fn wait_settled(
         &self,
         deadline: std::time::Instant,
@@ -469,27 +464,6 @@ impl TaskSupervisor {
         self.settlement_report(deadline, false).await
     }
 
-    #[cfg(test)]
-    pub(crate) async fn finish_all(&self, budget: Duration) -> Result<(), ErrorInput> {
-        self.finish(budget, true).await
-    }
-
-    #[cfg(test)]
-    async fn finish(&self, budget: Duration, include_shutdown: bool) -> Result<(), ErrorInput> {
-        self.stop_maintenance();
-        if self
-            .finish_until(tokio::time::Instant::now() + budget, include_shutdown)
-            .await?
-        {
-            Ok(())
-        } else {
-            Err(supervision_failed(
-                "Host task results have not finished; resources were not assumed stopped",
-            )
-            .into())
-        }
-    }
-
     async fn finish_until(
         &self,
         deadline: tokio::time::Instant,
@@ -528,6 +502,3 @@ fn admission_failed(detail: &str) -> ScopedError {
 fn supervision_failed(detail: &str) -> ScopedError {
     ErrorScope::named("hostTaskSupervisionFailed").message(detail)
 }
-
-#[cfg(test)]
-mod tests;

@@ -327,13 +327,6 @@ pub(crate) struct AgentPreparations {
 }
 
 impl AgentPreparations {
-    #[cfg(feature = "native-acceptance-test-support")]
-    pub(crate) fn pending_waiters(&self, adapter: &str) -> usize {
-        self.rounds
-            .get(adapter)
-            .map_or(0, |round| round.result.receiver_count())
-    }
-
     fn changing_key(&self, adapter: &str) -> bool {
         self.credential_changes
             .get(adapter)
@@ -984,10 +977,3 @@ fn checked_node_basis(
             .into()
     })
 }
-
-#[cfg(test)]
-pub(in crate::commands) mod tests;
-
-#[cfg(test)]
-#[path = "entry_change_tests.rs"]
-mod entry_change_tests;

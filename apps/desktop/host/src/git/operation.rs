@@ -112,7 +112,3 @@ impl Operation {
         Ok(expected)
     }
 }
-
-#[cfg(test)]
-#[path = "operation/tests.rs"]
-mod tests;

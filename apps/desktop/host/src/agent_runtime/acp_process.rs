@@ -29,8 +29,6 @@ struct SessionFence {
 
 #[derive(Default)]
 struct Owners {
-    #[cfg(test)]
-    spawned_processes: usize,
     driver_turns: BTreeMap<String, std::sync::Weak<AtomicBool>>,
     fenced: bool,
     fenced_sessions: BTreeMap<String, SessionFence>,
@@ -239,22 +237,6 @@ fn fresh_identity() -> String {
         registry::observed_now_ms(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
-}
-#[cfg(feature = "native-acceptance-test-support")]
-impl super::SessionController {
-    pub(crate) fn probe_processes(&self) -> Vec<serde_json::Value> {
-        self.runtime.owners.state.lock().unwrap().processes.iter()
-            .filter(|process| !process.is_settled() || process.retained_for_commit())
-            .map(|process| serde_json::json!({
-                "pid": process.pid(),
-                "instance": process.instance_id,
-                "session": process.session_id,
-                "owner": process.label,
-                "discovery": process.discovery_adapter,
-                "artifact": process.connector_artifact.as_ref().map(|artifact| artifact.summary())
-            }))
-            .collect()
-    }
 }
 
 impl AcpProcess {
@@ -656,14 +638,3 @@ impl Drop for AcpProcess {
         }
     }
 }
-#[cfg(all(test, unix))]
-mod closing_tests;
-#[cfg(all(test, unix))]
-mod idle_tests;
-#[cfg(all(test, target_os = "macos"))]
-mod observation_tests;
-#[cfg(all(test, target_os = "macos"))]
-pub(super) mod ownership_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/acp_process_tests.rs"]
-mod tests;

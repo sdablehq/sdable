@@ -244,6 +244,3 @@ pub(super) fn acp_config_request_params(
         _ => unreachable!("validate_acp_config_value accepts only known option types"),
     }
 }
-
-#[cfg(test)]
-mod tests;

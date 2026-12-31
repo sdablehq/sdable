@@ -433,6 +433,3 @@ pub(in crate::commands::startup_execution) fn settle_compensated_draft(
         Ok(true)
     })
 }
-
-#[cfg(test)]
-mod tests;

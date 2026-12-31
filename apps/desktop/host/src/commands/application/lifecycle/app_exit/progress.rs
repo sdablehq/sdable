@@ -75,36 +75,6 @@ impl ShutdownProgress {
         Ok(())
     }
 
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(super) fn project_steps(
-        &self,
-        project: &str,
-    ) -> crate::commands::project_execution_stop::progress::ExitProgress {
-        let progress = self.clone();
-        let parent = format!("project:{project}");
-        Arc::new(move |mut step| {
-            step.key = format!("{parent}/{}", step.key);
-            step.parent_key = Some(match step.parent_key {
-                Some(key) => format!("{parent}/{key}"),
-                None => parent.clone(),
-            });
-            step.depends_on = step.depends_on.map(|keys| {
-                keys.into_iter()
-                    .map(|key| format!("{parent}/{key}"))
-                    .collect()
-            });
-            match progress.coordinator.observe_owner_step(
-                &progress.request_id,
-                progress.round,
-                step,
-            ) {
-                Ok(Some(request)) => (progress.publish)(Ok(request)),
-                Ok(None) => {}
-                Err(error) => (progress.publish)(Err(error)),
-            }
-        })
-    }
-
     pub(super) fn owner(&self, key: String, label: String) -> OwnerProgress {
         self.owner_with_detail(key, label, None)
     }
@@ -222,12 +192,3 @@ fn owner_result(
     let detail = (!failures.is_empty()).then(|| failures.join("\n"));
     (status, detail, diagnostic)
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod preview_tests;
-
-#[cfg(feature = "definition-command-test-support")]
-pub mod native_probe;

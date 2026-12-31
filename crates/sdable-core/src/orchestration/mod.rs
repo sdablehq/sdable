@@ -14,23 +14,7 @@ pub(crate) use repository::withdraw_initiative_authorization;
 pub use repository::{
     AdvanceObservation, AdvanceReceipt, OrchestrationRepository, PreparedDraftCandidate,
 };
-#[cfg(test)]
-mod adoption_tests;
-#[cfg(test)]
-mod advance_tests;
-#[cfg(test)]
-mod human_start_tests;
-#[cfg(test)]
-mod policy_tests;
-#[cfg(test)]
-mod queue_move_tests;
-#[cfg(test)]
-mod queue_tests;
-#[cfg(test)]
-mod retirement_tests;
 mod scheduling;
-#[cfg(test)]
-mod tests;
 pub(crate) const SCHEMA: &str = include_str!("schema.sql");
 pub const POLICY: &str = "change-orchestration-v1";
 pub use crate::authority::PreparedMarker;

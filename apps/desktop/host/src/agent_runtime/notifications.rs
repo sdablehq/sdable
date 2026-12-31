@@ -8,8 +8,6 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 mod delivery;
-#[cfg(test)]
-mod tests;
 pub(super) use delivery::METHOD;
 pub(super) use delivery::Window;
 

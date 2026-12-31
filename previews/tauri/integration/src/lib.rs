@@ -380,22 +380,6 @@ fn push_mutation(
     });
 }
 
-#[cfg(test)]
-fn build_tauri_integration(
-    project_root: &std::path::Path,
-    working_directory: &str,
-) -> Result<(TauriPreviewIntegrationPlan, Vec<IntegrationMutation>), String> {
-    let request = PreviewIntegrationRequest {
-        protocol_version: PREVIEW_INTEGRATION_PROTOCOL_VERSION,
-        project_root: project_root.to_path_buf(),
-        working_directory: working_directory.into(),
-    };
-    build_project_integration(project::resolve(
-        &request,
-        &project::ProjectOptions::default(),
-    )?)
-}
-
 fn build_project_integration(
     project: project::TauriProject,
 ) -> Result<(TauriPreviewIntegrationPlan, Vec<IntegrationMutation>), String> {
@@ -575,6 +559,3 @@ pub fn inspect(
             .collect(),
     })
 }
-
-#[cfg(test)]
-mod tauri_preview_integration_tests;

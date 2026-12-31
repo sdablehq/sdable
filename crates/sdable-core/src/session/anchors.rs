@@ -120,29 +120,6 @@ impl SessionStore {
         Ok(anchor)
     }
 
-    #[cfg(test)]
-    pub(crate) fn seed_test_anchor(
-        &mut self,
-        session: &SessionId,
-        event_id: &str,
-        kind: SessionAnchorKind,
-        source: Option<SessionMessageSource>,
-    ) -> SessionAnchor {
-        self.append_anchor(SessionAnchor {
-            event_id: event_id.into(),
-            session_id: session.clone(),
-            sequence: 0,
-            turn_id: None,
-            kind,
-            source,
-            provider_turn_id: None,
-            interrupted: false,
-            replaces_event_id: None,
-            active: true,
-        })
-        .expect("seed anchor")
-    }
-
     pub fn admit_human_anchor(
         &mut self,
         session: &SessionId,

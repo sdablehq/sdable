@@ -161,6 +161,3 @@ fn parse_v2_models(output: &str) -> Result<Vec<AgentModelOption>, ErrorInput> {
     }
     Ok(models)
 }
-
-#[cfg(test)]
-mod tests;

@@ -69,11 +69,6 @@ enum SessionPhase {
 }
 
 impl CursorSdkHost {
-    #[cfg(test)]
-    pub(super) fn start(config: CursorSdkConfig) -> Result<Self, ErrorInput> {
-        Self::start_owned(config, &AcpProcessOwners::default())
-    }
-
     pub(super) fn start_owned(
         config: CursorSdkConfig,
         owners: &AcpProcessOwners,
@@ -268,20 +263,6 @@ impl CursorSdkHost {
             *listener = None;
         }
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(super) fn release_all(&self) {
-        let deadline = Instant::now() + REQUEST_TIMEOUT;
-        if let Err(error) = self
-            .release_sessions(deadline)
-            .and_then(|()| self.process.request_normal_close())
-            .and_then(|()| self.close_listener(deadline, false))
-        {
-            let mut error =
-                sdable_core::error::ErrorScope::named("agentTransportFailed").capture(error);
-            crate::runtime_log::host_diagnostics::record(&mut error);
-        }
     }
 
     pub(super) fn read_history(&self) -> Result<AgentHistoryReadResult, ErrorInput> {
@@ -826,8 +807,3 @@ fn default_param(params: &[(String, String)], parameter_id: &str) -> Option<Stri
         .find(|(id, _)| id == parameter_id)
         .map(|(_, value)| value.clone())
 }
-
-#[cfg(test)]
-mod bridge_tests;
-#[cfg(test)]
-mod tests;

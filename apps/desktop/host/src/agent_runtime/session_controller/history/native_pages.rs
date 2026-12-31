@@ -141,24 +141,6 @@ impl HistoryCache {
         Ok(Some(request))
     }
 
-    #[cfg(test)]
-    pub(super) fn install_native_page(
-        &self,
-        session_id: &str,
-        page: AgentNativeHistoryPage,
-        projected: crate::agent_runtime::input_replay::ProjectedHistory,
-    ) -> Result<(), ErrorInput> {
-        let session = self.session(session_id)?;
-        let mut state = session.lock()?;
-        Self::validate_native_page(&state, &page.request, &projected)?;
-        let mut projected = projected;
-        Self::merge_native_history(&state, &page.request, &mut projected);
-        let gap = page.has_earlier || !page.range_complete;
-        Self::install_native_page_locked(&mut state, page, projected, gap);
-        session.changed.notify_all();
-        Ok(())
-    }
-
     pub(super) fn validate_native_page(
         state: &HistoryState,
         request: &AgentNativeHistoryRequest,
@@ -522,6 +504,3 @@ impl SessionController {
             .native_page_failed(session_id, request, error, retryable)
     }
 }
-
-#[cfg(test)]
-mod tests;

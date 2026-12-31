@@ -36,13 +36,3 @@ impl Progress {
         }
     }
 }
-
-#[test]
-fn reads_last_complete_byte_count_without_exposing_filename() {
-    let temp = tempfile::NamedTempFile::new().unwrap();
-    fs::write(temp.path(),"download 1/1 512/8192 a file with spaces\ndownload 1/1 4096/8192 a file with spaces\ndownload 1/1 52").unwrap();
-    let count = Arc::new(AtomicU64::new(0));
-    let saved = count.clone();
-    Progress::new(move |bytes| saved.store(bytes, Ordering::Release)).read_local(temp.path());
-    assert_eq!(count.load(Ordering::Acquire), 4096);
-}

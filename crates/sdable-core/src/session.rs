@@ -773,8 +773,6 @@ pub use turn_command::{
     SessionTurnAuthority, SessionWriteScope, TurnAnchorCommand, TurnBeginCommand,
     TurnLifecycleCommand, TurnProjectRegistration,
 };
-#[cfg(any(test, feature = "test-support"))]
-mod test_support;
 
 fn stable_id(payload: &str) -> String {
     let mut digest = Sha256::new();
@@ -805,11 +803,3 @@ fn session_title(content: &str) -> Option<String> {
         title
     })
 }
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/session_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/session/message_queue_tests.rs"]
-mod message_queue_tests;

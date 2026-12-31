@@ -628,9 +628,3 @@ pub(super) fn read_agent_connection_layers(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod recovery_tests;

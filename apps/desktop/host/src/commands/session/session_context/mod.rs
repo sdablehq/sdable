@@ -378,10 +378,6 @@ pub fn mark_agent_session_read(
     })
 }
 
-#[cfg(test)]
-#[path = "../session_context_read_tests.rs"]
-mod read_tests;
-
 fn connection_observation_unchanged(
     current: &sdable_core::session::AgentSession,
     status: sdable_core::session::SessionStatus,

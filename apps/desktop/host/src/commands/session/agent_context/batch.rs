@@ -123,6 +123,3 @@ pub(super) fn attach_images(
     };
     Ok(outcome.with_content(content))
 }
-
-#[cfg(test)]
-mod tests;

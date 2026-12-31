@@ -22,9 +22,9 @@ OpenSpec Change before implementation. Keep implementation, scenarios and checks
 ## Build and test
 
 Set up an Apple Silicon Mac running macOS 14 or later using the [source build guide](README.md#build-from-source).
-From the repository root run `pnpm setup`, `pnpm typecheck` and the tests relevant to your change.
+From the repository root run `pnpm setup`, then `pnpm test:fast` and any relevant build or migration checks. For product changes, run a relevant [Golden Journey](docs/plans/golden-journeys.md) in the app.
 Describe what you verified and any untested native or credentialed paths.
-See the [test workbench](docs/public/en-US/testing-workbench.md).
+See the [verification guide](docs/public/en-US/testing-workbench.md).
 
 Open a pull request against `main` and keep it up to date with the base branch.
 The required checks cover dependency boundaries, database layout and migrations,
@@ -42,8 +42,7 @@ See [release candidates and review](docs/public/en-US/release-framework.md).
 
 ## Code review
 
-The [source size policy](quality/config/source-size-policy.ts) sets a default
-limit of 1000 physical lines for behavior source files. When an edited file
+Keep behavior source files within the default limit of 1000 physical lines. When an edited file
 reaches 900 physical lines, split it by responsibility or state ownership.
 Keep the original and each extracted file within 800 nonblank lines. Review
 the callers and failure paths across the split. Limit formatting to files

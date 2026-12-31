@@ -210,17 +210,6 @@ impl AuthorityRepository {
         self.create_change_observed_using(project, command, input, None, None, random_suffix)
     }
 
-    #[cfg(test)]
-    fn create_change_using(
-        &mut self,
-        project: &ProjectId,
-        command: CommandId,
-        input: CreateChangeInput,
-        suffix: impl FnMut(&Connection) -> Result<String, AuthorityError>,
-    ) -> Result<ChangeRecord, AuthorityError> {
-        self.create_change_observed_using(project, command, input, None, None, suffix)
-    }
-
     pub fn create_change_observed(
         &mut self,
         project: &ProjectId,
@@ -482,6 +471,3 @@ fn persist_created(
     .map_err(error)?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

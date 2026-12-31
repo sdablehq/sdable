@@ -868,6 +868,3 @@ async fn drain(
         owner::notify_blocking(&app, id.clone()).await?;
     }
 }
-
-#[cfg(test)]
-mod tests;

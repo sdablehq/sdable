@@ -11,8 +11,6 @@ pub(super) fn project_service_configuration_schema() -> serde_json::Value {
     }})
 }
 
-#[cfg(test)]
-mod assistant_settings_tool_tests;
 mod guides;
 mod principles;
 

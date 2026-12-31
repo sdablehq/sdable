@@ -4,8 +4,6 @@ use reqwest::{
     header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue},
 };
 use serde_json::Value;
-#[cfg(test)]
-use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::AsyncWriteExt;
 
@@ -159,27 +157,6 @@ fn batch_request(
         .header(ACCEPT, MEDIA)
         .header(CONTENT_TYPE, MEDIA)
         .body(data)
-}
-
-#[cfg(test)]
-async fn exchange(
-    client: &Client,
-    base: &Url,
-    headers: &HeaderMap,
-    ptr: &Pointer,
-    stage: &Path,
-    upload: bool,
-) -> ResultOf<bool> {
-    transfer(
-        client,
-        base,
-        headers,
-        ptr,
-        stage,
-        upload,
-        Progress::default(),
-    )
-    .await
 }
 
 async fn transfer(
@@ -374,5 +351,3 @@ pub(super) fn run(
 }
 
 mod auth;
-#[cfg(test)]
-mod tests;

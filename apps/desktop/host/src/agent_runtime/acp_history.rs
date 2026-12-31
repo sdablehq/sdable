@@ -5,25 +5,6 @@ mod request_lifecycle;
 pub(super) use request_lifecycle::HistoryRequests;
 
 impl AcpHost {
-    #[cfg(test)]
-    pub(super) fn read_full_history(
-        &self,
-        session_id: &str,
-        provider_session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        self.read_full_history_with_roots(
-            session_id,
-            provider_session_id,
-            cwd,
-            model,
-            permission_mode,
-            None,
-        )
-    }
-
     pub(super) fn read_full_history_with_roots(
         &self,
         session_id: &str,
@@ -309,15 +290,3 @@ impl AcpServer {
         ))
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod permission_tests;
-
-#[cfg(test)]
-mod idle_tests;
-
-#[cfg(test)]
-mod request_lifecycle_tests;

@@ -6,32 +6,6 @@ use crate::project::{
 };
 use std::time::Duration;
 
-#[cfg(test)]
-pub(super) fn init_project_with_paths(
-    executor: &dyn CommandExecutor,
-    source_path: &Path,
-    node_command: &Path,
-    cli_path: &Path,
-    language: Option<&str>,
-) -> Result<OpenSpecInitResult, OpenSpecRuntimeError> {
-    if !source_path.is_dir() {
-        return Err(OpenSpecRuntimeError::SourceMissing(
-            source_path.to_path_buf(),
-        ));
-    }
-    let openspec_root = source_path.join("openspec");
-    if openspec_root.is_dir() && has_entries(&openspec_root)? {
-        return Ok(OpenSpecInitResult {
-            initialized: false,
-            already_present: true,
-            cli_version: None,
-            files: Vec::new(),
-        });
-    }
-    let gateway = OpenSpecGateway::from_paths(node_command, cli_path)?;
-    init_project_with_gateway(executor, source_path, &gateway, language)
-}
-
 pub(super) fn init_project_with_gateway(
     executor: &dyn CommandExecutor,
     source_path: &Path,

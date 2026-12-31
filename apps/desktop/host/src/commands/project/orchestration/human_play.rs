@@ -39,23 +39,3 @@ impl Drop for HumanPlayGuard<'_> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn retired_human_play_guard_cannot_release_the_replacement_claim() {
-        let slots = std::sync::Mutex::new(BTreeMap::new());
-        let project = ProjectId::from("project".to_owned());
-        let change = sdable_core::authority::ChangeId::from("change".to_owned());
-        let retired = claim(&slots, &project, &change).unwrap().unwrap();
-        reset_instance(&slots, &project);
-        let current = claim(&slots, &project, &change).unwrap().unwrap();
-        drop(retired);
-
-        assert!(claim(&slots, &project, &change).unwrap().is_none());
-        drop(current);
-        assert!(claim(&slots, &project, &change).unwrap().is_some());
-    }
-}

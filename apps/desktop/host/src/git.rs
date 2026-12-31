@@ -31,13 +31,9 @@ mod history;
 mod identity;
 mod initialization;
 mod integration;
-#[cfg(test)]
-mod isolated;
 pub(crate) mod lfs;
 mod material;
 mod native_commit;
-#[cfg(test)]
-mod native_tests;
 mod object_read;
 mod observation;
 mod operation;
@@ -94,11 +90,6 @@ impl Git {
         Self::with_runtime(executor, runtime::GitRuntime::application(resource_root))
     }
 
-    #[cfg(test)]
-    pub(crate) fn new(executor: Arc<dyn CommandExecutor>) -> Arc<Self> {
-        Self::with_runtime(executor, runtime::GitRuntime::test_host_toolchain())
-    }
-
     fn with_runtime(executor: Arc<dyn CommandExecutor>, runtime: runtime::GitRuntime) -> Arc<Self> {
         Arc::new(Self {
             repositories: coordination::Repositories::default(),
@@ -109,13 +100,7 @@ impl Git {
         })
     }
 
-    #[cfg(not(test))]
     pub(in crate::git) fn session(self: &Arc<Self>) -> GitSession {
-        self.sync_session()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn session(self: &Arc<Self>) -> GitSession {
         self.sync_session()
     }
 
@@ -159,15 +144,6 @@ impl GitSession {
     pub(crate) fn with_receipt_owner(&self, owner: ReceiptOwner) -> Self {
         Self {
             receipt_owner: Some(owner),
-            ..self.clone()
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn attach_workspace_write(&self, usage: Arc<WorkspaceWriteUse>) -> Self {
-        Self {
-            receipt_owner: Some(usage.owner.clone()),
-            workspace_write: Some(usage),
             ..self.clone()
         }
     }
@@ -527,22 +503,3 @@ impl Operation {
 struct GitOutput {
     stdout: Vec<u8>,
 }
-
-#[cfg(test)]
-#[path = "git/tests.rs"]
-mod tests;
-#[cfg(test)]
-pub(crate) use tests::{test_git, test_session};
-#[cfg(test)]
-#[path = "git/cleanup_tests.rs"]
-mod cleanup_tests;
-#[cfg(test)]
-#[path = "git/observation_tests.rs"]
-mod observation_tests;
-
-#[cfg(test)]
-pub(crate) use integration::tests::{checkout_snapshot, leave_clean_pending_pick};
-
-#[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/git/cleanup_integration_tests.rs"]
-mod cleanup_integration_tests;

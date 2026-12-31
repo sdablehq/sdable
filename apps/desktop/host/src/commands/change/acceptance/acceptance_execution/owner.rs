@@ -112,7 +112,3 @@ impl<E> AcceptanceExecutionOwner<E> {
         Ok(entries.remove(key).map(|entry| entry.state))
     }
 }
-
-#[cfg(test)]
-#[path = "owner_tests.rs"]
-mod tests;

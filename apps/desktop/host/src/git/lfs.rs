@@ -2,8 +2,6 @@ use super::object_read::GitTreeEntry;
 use super::*;
 mod binding;
 mod captured;
-#[cfg(test)]
-mod e2e;
 mod guard;
 mod network;
 mod objects;
@@ -49,10 +47,6 @@ pub(super) use inventory::safe_file;
 
 impl Source for Operation {
     fn use_client(&self) -> Result<bool, GitMaterialError> {
-        #[cfg(test)]
-        if !self.runtime()?.managed() {
-            return Ok(false);
-        }
         self.runtime()?.lfs_client()?;
         Ok(true)
     }

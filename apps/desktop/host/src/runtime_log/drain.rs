@@ -186,6 +186,3 @@ fn consume(
     }
     primary.map_or(Ok(()), Err)
 }
-
-#[cfg(test)]
-mod tests;

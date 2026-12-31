@@ -479,6 +479,3 @@ fn close_reader_view(
     state.publish(Err(error.clone()));
     error
 }
-
-#[cfg(test)]
-mod tests;

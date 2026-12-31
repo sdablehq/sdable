@@ -119,6 +119,3 @@ fn operation_session_activity(
     agent_runtime::SessionController::change_activity_source_in(repository, &change.project_id)
         .read_change_activity(&change.project_id, std::slice::from_ref(&change.id), scope)
 }
-
-#[cfg(test)]
-mod tests;

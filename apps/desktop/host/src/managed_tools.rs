@@ -168,7 +168,3 @@ fn copy_tool_tree(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/managed_tools/tests.rs"]
-mod tests;

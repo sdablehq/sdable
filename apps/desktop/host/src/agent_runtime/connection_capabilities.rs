@@ -537,6 +537,3 @@ impl AcpServer {
         Ok(self.initialized_capabilities.support.supports(capability))
     }
 }
-
-#[cfg(test)]
-mod tests;

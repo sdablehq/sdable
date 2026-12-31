@@ -147,18 +147,6 @@ pub struct DefinitionPreparation {
 }
 
 impl DefinitionPreparation {
-    #[cfg(test)]
-    pub(crate) fn revision_fixture(change: &ChangeRecord) -> Self {
-        let basis = DefinitionRevisionBasis::from_change(change).unwrap();
-        Self {
-            turn_id: "prepared-turn".to_owned().into(),
-            request_id: Some("prepared-request".into()),
-            source_ref: Some(basis.destination_ref.clone()),
-            material_commit: "prepared-commit".into(),
-            revision_basis: Some(basis),
-        }
-    }
-
     pub(crate) fn validate_revision(&self) -> Result<&DefinitionRevisionBasis, ErrorInput> {
         let basis = self.revision_basis.as_ref().ok_or_else(|| {
             reject("Definition proposal has no prepared revision basis; prepare and submit again")
@@ -296,6 +284,3 @@ impl SessionStore {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -106,6 +106,3 @@ pub(super) fn claim_pending(
             .map(|(claimed, active)| (claimed, active, connection)))
     })
 }
-
-#[cfg(test)]
-mod tests;

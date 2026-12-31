@@ -47,4 +47,4 @@
 | 退出重进及重新读取存储 | 原始批注仍在，旧版记录与失效锚点不影响其余草稿 |
 | 隔离与现有流程 | 页面无宿主访问能力，原话和输入值不通过定位端口外发，批次发送行为保持一致 |
 
-在仓库根目录用 `node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 WebAnnotations.browser Navigation.browser Materials.browser Experiments.browser PreviewTools.browser ExperimentEdit.browser workspaceStore.unsavedDrafts` 运行相关回归，另用 `pnpm typecheck` 验证类型。
+在真实项目的[试验旅程 B2](../plans/golden-journeys.md)中打开原型、留下网页批注、重开后核对定位和原话。按改动选择上表相关情形，另用 `pnpm typecheck` 验证类型。

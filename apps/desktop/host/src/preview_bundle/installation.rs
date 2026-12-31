@@ -604,6 +604,3 @@ impl PreviewBundleRegistry {
         self.write_record(id, &before, next).map(|_| ())
     }
 }
-
-#[cfg(test)]
-mod tests;

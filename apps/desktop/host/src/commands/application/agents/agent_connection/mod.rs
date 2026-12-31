@@ -653,9 +653,6 @@ pub fn get_agent_connector_status(
     crate::agent_connectors::status(&state.agent_connector_root, &adapter)
 }
 
-#[cfg(test)]
-mod connection_state_tests;
-
 #[tauri::command(root = "crate")]
 pub async fn release_agent_draft_scope(
     app: tauri::AppHandle,

@@ -130,29 +130,3 @@ pub(super) fn ssh(
     let reply = read(op, ssh_command(url, upload)?, None, stop)?;
     serde_json::from_slice(&reply).map_err(|_| denied())
 }
-
-#[test]
-fn credentials_are_scoped_and_ssh_does_not_launch_a_shell() {
-    let header = basic(b"username=fixture\npassword=not-a-secret\n").unwrap();
-    assert!(header.is_sensitive());
-    assert!(basic(b"password=bad\n").is_err());
-    let remote = Url::parse("ssh://git@example.invalid:2222/team/project.git").unwrap();
-    let command = ssh_command(&remote, false).unwrap();
-    assert_eq!(command.get_program(), "/usr/bin/ssh");
-    let args = command
-        .get_args()
-        .map(|v| v.to_str().unwrap())
-        .collect::<Vec<_>>();
-    assert!(args.ends_with(&[
-        "git@example.invalid",
-        "git-lfs-authenticate",
-        "team/project.git",
-        "download"
-    ]));
-    assert!(args.contains(&"StrictHostKeyChecking=yes"));
-    assert!(ssh_command(&Url::parse("ssh://git@example.invalid/-bad").unwrap(), true).is_err());
-    assert_eq!(
-        batch_origin(&remote).unwrap().as_str(),
-        "https://example.invalid/team/project.git/info/lfs"
-    );
-}

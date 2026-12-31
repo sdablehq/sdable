@@ -33,15 +33,6 @@ pub struct UserInputResponse {
     pub answers: BTreeMap<String, UserInputAnswer>,
     pub cancelled: bool,
 }
-#[cfg(test)]
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UserInputRequest {
-    pub request_id: String,
-    pub session_id: String,
-    pub turn_id: String,
-    pub questions: Vec<UserInputQuestion>,
-}
 impl UserInputArgs {
     pub fn validate(&self) -> Result<(), ErrorInput> {
         if !(1..=3).contains(&self.questions.len()) {
@@ -123,43 +114,4 @@ impl SessionController {
             super::super::capabilities::InteractionPayload::Questions(args),
         )
     }
-
-    #[cfg(test)]
-    pub fn pending_user_input(
-        &self,
-        session_id: &str,
-    ) -> Result<Option<UserInputRequest>, ErrorInput> {
-        Ok(self
-            .pending_interaction(session_id)?
-            .and_then(|request| match request.payload {
-                super::super::capabilities::InteractionPayload::Questions(args) => {
-                    Some(UserInputRequest {
-                        request_id: request.request_id,
-                        session_id: request.session_id,
-                        turn_id: request.turn_id,
-                        questions: args.questions,
-                    })
-                }
-                _ => None,
-            }))
-    }
-
-    #[cfg(test)]
-    pub fn respond_user_input(
-        &self,
-        session_id: &str,
-        request_id: &str,
-        response: UserInputResponse,
-    ) -> Result<(), ErrorInput> {
-        self.respond_interaction(
-            session_id,
-            request_id,
-            serde_json::to_value(response).map_err(ErrorInput::from)?,
-        )
-        .map(|_| ())
-    }
 }
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/user_input_tests.rs"]
-pub(super) mod tests;

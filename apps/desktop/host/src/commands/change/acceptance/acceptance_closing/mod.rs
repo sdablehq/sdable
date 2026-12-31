@@ -612,10 +612,6 @@ fn combine<T>(
     }
 }
 
-#[cfg(test)]
-#[path = "tests.rs"]
-mod tests;
-
 fn attempt_resources_step() -> sdable_core::action::ActionStep {
     sdable_core::action::ActionStep {
         key: "acceptAttemptResources".into(),

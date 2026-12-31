@@ -2,10 +2,6 @@ use super::*;
 
 impl AuthorityStore {
     pub(super) fn command_time_ms(&self) -> Result<u64, AuthorityError> {
-        #[cfg(test)]
-        if let Some(now) = self.clock_ms {
-            return Ok(now);
-        }
         let elapsed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|error| AuthorityError::Persistence(format!("clock unavailable: {error}")))?;

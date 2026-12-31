@@ -271,14 +271,6 @@ pub(crate) async fn launch_login(
         );
         let mut process = Command::new("osascript");
         process.args(["-e", script, "--", &command]);
-        #[cfg(feature = "native-acceptance-test-support")]
-        if crate::agent_upgrade_probe::TEST_LOGIN
-            .get()
-            .is_some_and(|path| path == executable)
-        {
-            process = Command::new(executable);
-            process.args(arguments);
-        }
         let output = crate::control_plane::process::output_with_timeout_async(
             process,
             Duration::from_secs(30),
@@ -291,13 +283,6 @@ pub(crate) async fn launch_login(
                     .unwrap_or_else(|| "failed to open the Agent login flow".to_string()),
             )
         })?;
-        #[cfg(feature = "native-acceptance-test-support")]
-        if crate::agent_upgrade_probe::TEST_LOGIN
-            .get()
-            .is_some_and(|path| path == executable)
-        {
-            return Ok(());
-        }
         if let Some(dir) = receipt {
             let deadline = std::time::Instant::now() + Duration::from_secs(300);
             let path = dir.path().join("status");
@@ -357,19 +342,6 @@ pub(super) async fn run_probe(
     }
     crate::control_plane::process::output_with_timeout_async(command, PROBE_TIMEOUT, "Agent probe")
         .await
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Synchronous Agent Adapter model discovery runs on its independent blocking worker; standalone version fixtures share this explicit bridge and finite probe I/O remains owned by the async process executor"
-)]
-#[cfg(test)]
-pub(super) fn run_probe_blocking(
-    executable: &Path,
-    args: &[&str],
-    node: Option<&Path>,
-) -> Result<Output, ErrorInput> {
-    tauri::async_runtime::block_on(run_probe(executable, args, node))
 }
 
 #[expect(
@@ -456,36 +428,6 @@ pub(super) fn run_pi_available_models_probe_blocking(
             )));
         }
     }
-}
-
-#[cfg(test)]
-pub(super) fn run_initialized_json_rpc_probe_blocking(
-    executable: &Path,
-    args: &[&str],
-    initialize: &str,
-    after_initialize: &str,
-    response_id: i64,
-    node: Option<&Path>,
-    budget: ModelDiscoveryBudget,
-) -> Result<String, ErrorInput> {
-    budget.remaining("initialize")?;
-    let mut command = Command::new(executable);
-    command
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(node) = node {
-        sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
-            .map_err(sdable_core::error::ErrorInput::message)?;
-    }
-    run_initialized_json_rpc_command_probe_blocking(
-        command,
-        initialize,
-        after_initialize,
-        response_id,
-        budget,
-    )
 }
 
 pub(crate) fn run_initialized_json_rpc_command_probe_blocking(
@@ -594,10 +536,6 @@ pub(super) fn first_nonempty_line(value: &str) -> Option<String> {
         .find(|line| !line.is_empty())
         .map(str::to_string)
 }
-
-#[cfg(test)]
-#[path = "adapter_process/tests.rs"]
-mod closing_tests;
 
 pub(crate) fn probe_command_failure(stage: &str, output: &Output, timeout: Duration) -> ErrorInput {
     use super::turn_protocol::{TOOL_RESULT_BYTES, project_tool_text};

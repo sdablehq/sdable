@@ -115,17 +115,6 @@ impl SessionController {
         )
     }
 
-    #[cfg(test)]
-    pub fn read_agent_history_replay(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        cwd: &Path,
-        model: &str,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        self.read_agent_history_with_resources(adapter, session_id, cwd, model, || Ok(Vec::new()))
-    }
-
     pub(crate) fn read_agent_history_with_resources(
         &self,
         adapter: &str,

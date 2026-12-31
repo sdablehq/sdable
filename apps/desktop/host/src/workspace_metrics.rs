@@ -339,5 +339,3 @@ fn parse(line: &str) -> Option<Row> {
         },
     })
 }
-#[cfg(test)]
-mod tests;

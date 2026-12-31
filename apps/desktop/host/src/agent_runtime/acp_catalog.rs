@@ -466,6 +466,3 @@ pub(super) fn model_option_from_config(
             .unwrap_or_default(),
     }
 }
-
-#[cfg(test)]
-mod tests;

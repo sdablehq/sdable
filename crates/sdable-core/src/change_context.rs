@@ -165,6 +165,3 @@ impl ChangeAction for RunAction {
     type State = RunState;
     type Output = RunOutput;
 }
-
-#[cfg(test)]
-mod tests;

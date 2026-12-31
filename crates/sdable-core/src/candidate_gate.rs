@@ -7,8 +7,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-#[cfg(test)]
-use std::{fs, io, path::Path};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,30 +84,6 @@ pub struct CandidateGateStore {
 }
 
 impl CandidateGateStore {
-    #[cfg(test)]
-    pub fn load(path: &Path) -> Result<Self, CandidateGateError> {
-        match fs::read_to_string(path) {
-            Ok(contents) => serde_json::from_str(&contents)
-                .map_err(|e| CandidateGateError::Persistence(e.to_string())),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(e) => Err(CandidateGateError::Persistence(e.to_string())),
-        }
-    }
-    #[cfg(test)]
-    pub fn persist(&self, path: &Path) -> Result<(), CandidateGateError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| CandidateGateError::Persistence(e.to_string()))?;
-        }
-        let temporary = path.with_extension("json.tmp");
-        fs::write(
-            &temporary,
-            serde_json::to_string_pretty(self)
-                .map_err(|e| CandidateGateError::Persistence(e.to_string()))?,
-        )
-        .map_err(|e| CandidateGateError::Persistence(e.to_string()))?;
-        fs::rename(&temporary, path).map_err(|e| CandidateGateError::Persistence(e.to_string()))
-    }
     pub fn gate(&self, project_id: &ProjectId) -> Option<CandidateGate> {
         self.gates.get(project_id).cloned()
     }
@@ -174,6 +148,3 @@ fn digest(value: &str) -> String {
     digest.update(value.as_bytes());
     format!("sha256:{:x}", digest.finalize())
 }
-
-#[cfg(test)]
-mod tests;

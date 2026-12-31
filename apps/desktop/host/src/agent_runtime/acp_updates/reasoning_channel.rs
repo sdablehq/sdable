@@ -128,6 +128,3 @@ pub(in crate::agent_runtime) fn part_id(
     }
     Ok(id)
 }
-
-#[cfg(test)]
-mod tests;

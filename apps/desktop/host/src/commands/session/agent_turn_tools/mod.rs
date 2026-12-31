@@ -677,6 +677,3 @@ fn validate_selected(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

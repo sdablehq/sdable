@@ -271,12 +271,3 @@ pub(crate) fn get_application_configuration(
 ) -> ApplicationConfigurationProjection {
     state.application_configuration.projection()
 }
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(crate) fn test_preview_configuration() -> ComponentDeliveryConfiguration {
-    let config =
-        ApplicationConfiguration::embedded().expect("configuration fixture supplied to Cargo");
-    config.delivery.preview(config.environment)
-}

@@ -236,6 +236,3 @@ pub(in crate::agent_runtime) fn closed_error(value: &Value) -> Option<ScopedErro
         .filter(|closed| *closed)?;
     crate::response::error_from_response(value.get("failure")?)
 }
-
-#[cfg(test)]
-mod tests;

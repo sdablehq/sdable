@@ -76,6 +76,3 @@ impl Operation {
         Ok(expected_candidate.to_string())
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests;

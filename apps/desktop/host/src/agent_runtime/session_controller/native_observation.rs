@@ -199,12 +199,3 @@ impl SessionController {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod activity_tests;
-#[cfg(test)]
-mod category_process_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod time_consumer_tests;

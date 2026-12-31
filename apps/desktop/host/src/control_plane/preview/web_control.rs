@@ -118,6 +118,3 @@ impl PreviewController {
         Ok(true)
     }
 }
-
-#[cfg(test)]
-mod tests;

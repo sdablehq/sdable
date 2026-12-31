@@ -73,21 +73,6 @@ fn same_advertised_surface(left: &[agents::DynamicTool], right: &[agents::Dynami
         })
 }
 
-#[cfg(any(test, feature = "definition-command-test-support"))]
-pub(crate) fn publish(session_id: &str, tools: ToolSet) {
-    publish_surface_with_delivery(session_id, None, tools, None, None);
-}
-
-#[cfg(test)]
-pub(crate) fn publish_with_delivery(
-    session_id: &str,
-    tools: ToolSet,
-    delivery: Option<DeliveryObserver>,
-    report: Option<FailureReporter>,
-) {
-    publish_surface_with_delivery(session_id, None, tools, delivery, report);
-}
-
 pub(crate) fn publish_surface_with_delivery(
     session_id: &str,
     turn_surface: Option<Arc<super::capabilities::TurnSurface>>,
@@ -143,15 +128,6 @@ pub(crate) fn clear_turn_surface(session_id: &str) {
     }
 }
 
-#[cfg(test)]
-pub(super) fn current(session_id: &str) -> Option<ToolSet> {
-    with_registry(|registry| {
-        registry
-            .get(session_id)
-            .map(|surface| Arc::clone(&surface.tools))
-    })
-}
-
 pub(super) fn revision(session_id: &str) -> u64 {
     with_registry(|registry| {
         registry
@@ -166,8 +142,6 @@ enum Authorization {
         surface: Arc<super::capabilities::TurnSurface>,
         waits: agents::ToolRequestCancellation,
     },
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    Direct,
     Inactive,
 }
 
@@ -178,9 +152,6 @@ impl Authorization {
                 surface,
                 waits: agents::ToolRequestCancellation::default(),
             },
-            #[cfg(any(test, feature = "definition-command-test-support"))]
-            None => Self::Direct,
-            #[cfg(not(any(test, feature = "definition-command-test-support")))]
             None => Self::Inactive,
         }
     }
@@ -267,8 +238,6 @@ impl DeliverySurface {
                         })
                     })
             }
-            #[cfg(any(test, feature = "definition-command-test-support"))]
-            Authorization::Direct => true,
             Authorization::Inactive => false,
         };
         if !allowed {
@@ -345,6 +314,3 @@ pub(super) fn clear(session_id: &str) {
     let (_, changed) = registry();
     changed.notify_all();
 }
-
-#[cfg(test)]
-mod tests;

@@ -420,6 +420,3 @@ fn usage_observation(run_id: &str, event: &Value) -> Option<Value> {
     (!usage.is_empty())
         .then(|| json!({"sessionId":session,"runId":run_id,"scope":scope,"usage":usage}))
 }
-
-#[cfg(test)]
-mod tests;

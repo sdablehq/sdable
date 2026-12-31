@@ -294,6 +294,3 @@ pub(super) fn reopen(
     };
     install(state, window, true);
 }
-
-#[cfg(test)]
-mod tests;

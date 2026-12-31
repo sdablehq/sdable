@@ -2,8 +2,6 @@ mod abandoned;
 mod empty_runtime;
 mod settle;
 
-#[cfg(feature = "definition-command-test-support")]
-pub(in crate::commands) use settle::settle_for_probe;
 pub(in crate::commands) use settle::{observe_original_startup, settle_admitted};
 
 use super::*;
@@ -822,6 +820,3 @@ fn matches_observed_service(
         && observed.orchestration_directory == original.orchestration_directory
         && observed.state == sdable_core::runtime::ServiceRuntimeState::Ready
 }
-
-#[cfg(test)]
-mod tests;

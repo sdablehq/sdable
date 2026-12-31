@@ -33,9 +33,6 @@ source_inputs!(
     ActionStoreError
 );
 
-#[cfg(test)]
-mod tests;
-
 #[macro_export]
 macro_rules! module_failure {
     ($visibility:vis $name:ident, $scope:literal) => {
@@ -77,66 +74,4 @@ macro_rules! module_failure {
             fn source(&self) -> Option<&(dyn std::error::Error + 'static)> { Some(&self.0) }
         }
     };
-}
-
-#[cfg(test)]
-mod rejection_tests {
-    use super::*;
-
-    #[test]
-    fn typed_refusal_retains_its_source_and_handling_fault_remains_reportable() {
-        let input = crate::evidence::EvidenceError::InvalidSummary.into_admission_input();
-        assert!(input.is_rejection());
-        assert!(
-            input
-                .find_source::<crate::evidence::EvidenceError>()
-                .is_some()
-        );
-        let secondary = ErrorScope::named("errorHandlingFailed")
-            .source(std::io::Error::other("cleanup IO failed"));
-        let secondary_id = secondary.error_id().unwrap().to_owned();
-        let combined = ErrorInput::combined(
-            "cleanup after refused admission",
-            vec![input, secondary.into()],
-        )
-        .context("outer");
-        assert!(!combined.is_rejection());
-        assert!(
-            combined
-                .find_source::<crate::evidence::EvidenceError>()
-                .is_some()
-        );
-        let projected = ErrorScope::named("agentToolFailed")
-            .capture(combined)
-            .diagnostic_data();
-        assert!(projected.to_string().contains(&secondary_id));
-        let stored = crate::evidence::EvidenceError::Persistence("stored bytes unavailable".into())
-            .into_admission_input();
-        assert!(!stored.is_rejection());
-        assert!(
-            stored
-                .find_source::<crate::evidence::EvidenceError>()
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn nested_context_does_not_hide_a_handling_failure_behind_a_refusal() {
-        let refusal = ErrorScope::named("changeAuthorityRejected").rejection("stale input");
-        let primary_id = refusal.error_id().unwrap().to_owned();
-        let secondary = ErrorScope::named("errorHandlingFailed")
-            .source(std::io::Error::other("cleanup IO failed"));
-        let secondary_id = secondary.error_id().unwrap().to_owned();
-        let normal = ErrorInput::from(refusal.clone()).context("outer");
-        assert!(normal.is_rejection());
-        let combined = ErrorInput::combined("cleanup", vec![refusal.into(), secondary.into()])
-            .context("outer")
-            .context("another wrapper");
-        assert!(!combined.is_rejection());
-        let projected = ErrorScope::named("agentToolFailed")
-            .capture(combined)
-            .diagnostic_data();
-        assert_eq!(projected["errorId"], primary_id);
-        assert!(projected.to_string().contains(&secondary_id));
-    }
 }

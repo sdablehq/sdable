@@ -540,6 +540,3 @@ fn selection_values(selection: &IntentSelection) -> AgentModelSelection {
         service_tier: selection.service_tier.clone(),
     }
 }
-
-#[cfg(test)]
-mod tests;

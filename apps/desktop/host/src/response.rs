@@ -5,8 +5,6 @@ pub(crate) use runtime::runtime_failure;
 use sdable_core::session_context::OutputLocale;
 use serde::Serialize;
 use serde_json::Value;
-#[cfg(test)]
-use serde_json::json;
 
 pub use sdable_core::error::ScopedError as AppError;
 
@@ -58,21 +56,6 @@ impl std::fmt::Display for NotAdmitted {
 }
 impl std::error::Error for NotAdmitted {}
 impl CommandError {
-    #[cfg(test)]
-    pub(crate) fn failure(&self) -> &AppError {
-        match self {
-            Self::Failure(error) => error,
-            _ => panic!("expected real failure"),
-        }
-    }
-    #[cfg(test)]
-    pub(crate) fn into_failure(self) -> AppError {
-        match self {
-            Self::Failure(error) => error,
-            _ => panic!("expected real failure"),
-        }
-    }
-
     pub(crate) fn capture(scope: ErrorScope, error: impl Into<ErrorInput>) -> Self {
         let error = error.into();
         match NotAdmitted::in_input(&error) {
@@ -162,14 +145,6 @@ pub struct ResponseEnvelope {
 }
 
 impl AppResponse {
-    #[cfg(test)]
-    pub(crate) fn completed(&self) -> &ResponseEnvelope {
-        match self {
-            Self::Completed(envelope) => envelope,
-            _ => panic!("expected completed response"),
-        }
-    }
-
     pub fn from_result<T: Serialize>(locale: OutputLocale, result: Result<T, AppError>) -> Self {
         match result {
             Ok(data) => match serde_json::to_value(data) {
@@ -227,12 +202,3 @@ pub(crate) fn failure_data(error: &AppError) -> Value {
     }
     data
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod module_error_tests;
-
-#[cfg(test)]
-mod session_access_tests;

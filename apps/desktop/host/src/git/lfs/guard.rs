@@ -63,17 +63,6 @@ impl GitSession {
         Ok(cached)
     }
 
-    #[cfg(test)]
-    pub(crate) fn committed_document(
-        &self,
-        source: &Path,
-        commit: &str,
-        path: &Path,
-        object: &str,
-    ) -> Result<Vec<u8>, GitMaterialError> {
-        self.read().committed_content(source, commit, path, object)
-    }
-
     pub(crate) fn check_workspace_files(&self, workspace: &Path) -> Result<(), GitMaterialError> {
         let op = self.read();
         op.protect_lfs_files(workspace, false)

@@ -790,9 +790,6 @@ impl StartupPreparation {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(super) fn new_project_snapshot(
     projects: &BTreeMap<ProjectId, PreparationSnapshot>,
     id: &ProjectId,

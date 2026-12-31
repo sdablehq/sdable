@@ -181,12 +181,6 @@ impl AcpServer {
             .map(|(_, result)| result)
     }
 
-    #[cfg(test)]
-    pub(super) fn cleanup_request(&self, method: &str, params: Value) -> Result<Value, ErrorInput> {
-        self.request_with_budget(method, params, None)
-            .map(|(_, result)| result)
-    }
-
     fn request_with_budget(
         &self,
         method: &str,

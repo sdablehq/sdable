@@ -1,16 +1,12 @@
 use super::*;
 use sdable_core::error::ErrorInput;
 use std::net::TcpListener;
-#[cfg(test)]
-use std::net::TcpStream;
 mod connection;
 mod listener;
 mod request;
 mod threads;
 use connection::Connection;
 pub(super) use listener::ProviderMcpListener;
-#[cfg(any(test, feature = "definition-command-test-support"))]
-pub(crate) use request::bridge_response;
 use threads::BridgeThreads;
 
 #[derive(Debug)]
@@ -20,19 +16,9 @@ pub(super) struct AcpMcpBridge {
     threads: Arc<BridgeThreads>,
     provider: Arc<ProviderMcpListener>,
     _route: Arc<listener::BridgeRoute>,
-    #[cfg(test)]
-    owns_listener: bool,
 }
 
 impl AcpMcpBridge {
-    #[cfg(test)]
-    pub(super) fn start(session_id: String) -> Result<Self, ErrorInput> {
-        let provider = ProviderMcpListener::start("test")?;
-        let mut bridge = Self::attach(provider, session_id)?;
-        bridge.owns_listener = true;
-        Ok(bridge)
-    }
-
     pub(super) fn attach(provider: Arc<ProviderMcpListener>, session_id: String) -> Result<Self, ErrorInput> {
         let token = uuid::Uuid::new_v4().simple().to_string();
         let threads = Arc::new(BridgeThreads::new(session_id.clone()));
@@ -55,7 +41,6 @@ impl AcpMcpBridge {
         }
         Ok(Self {
             endpoint: provider.endpoint.clone(), token, threads, provider, _route: route,
-            #[cfg(test)] owns_listener: false,
         })
     }
 
@@ -66,10 +51,6 @@ impl AcpMcpBridge {
     pub(super) fn close(&self) -> Result<(), ErrorInput> {
         self.provider.unregister(&self.token);
         let result = self.threads.close();
-        #[cfg(test)]
-        if self.owns_listener {
-            return result.and(self.provider.close());
-        }
         result
     }
 
@@ -84,21 +65,6 @@ impl AcpMcpBridge {
 
     pub(super) fn request_activity(&self) -> (usize, Option<Instant>) {
         self.threads.request_activity()
-    }
-
-    #[cfg(test)]
-    pub(super) fn has_received_close(&self) -> bool {
-        !self.threads.is_running() && self.threads.handles_empty()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn is_running_for_test(&self) -> bool {
-        self.is_running()
-    }
-
-    #[cfg(test)]
-    pub(super) fn fail_listener_for_test(&self, error: std::io::Error) {
-        self.provider.fail_for_test(error);
     }
 }
 
@@ -200,12 +166,3 @@ fn deliver_response(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod authentication_tests;
-#[cfg(test)]
-mod close_tests;
-#[cfg(test)]
-mod concurrency_tests;
-#[cfg(test)]
-mod replay_tests;

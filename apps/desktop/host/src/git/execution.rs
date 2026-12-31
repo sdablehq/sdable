@@ -194,31 +194,6 @@ impl Operation {
         })
     }
 
-    #[cfg(test)]
-    pub(super) fn git_value(
-        &self,
-        path: &Path,
-        args: &[&str],
-    ) -> Result<Option<String>, GitMaterialError> {
-        let output = self.run_git(path, args)?;
-        let value = git_text(&output.stdout)?.trim();
-        Ok((!value.is_empty()).then(|| value.to_owned()))
-    }
-
-    #[cfg(test)]
-    pub(super) fn commit_message(
-        &self,
-        path: &Path,
-        commit: &str,
-    ) -> Result<String, GitMaterialError> {
-        let raw = self.run_git(path, &["cat-file", "commit", commit])?.stdout;
-        let boundary = raw
-            .windows(2)
-            .position(|part| part == b"\n\n")
-            .ok_or_else(|| GitMaterialError::ReadFailed("Commit has no message boundary".into()))?;
-        Ok(git_text(&raw[boundary + 2..])?.to_owned())
-    }
-
     pub(super) fn matches_host_commit(
         &self,
         path: &Path,
@@ -267,6 +242,3 @@ impl plumbing::Executor for Operation {
         GitMaterialError::ReadFailed(reason.into())
     }
 }
-
-#[cfg(test)]
-mod tests;

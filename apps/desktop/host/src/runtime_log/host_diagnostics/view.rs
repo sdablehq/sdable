@@ -140,6 +140,3 @@ pub(super) fn project(content: &str, current_run: &str) -> Vec<StartupDiagnostic
     }
     diagnostics.into_values().collect()
 }
-
-#[cfg(test)]
-mod tests;

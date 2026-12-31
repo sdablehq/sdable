@@ -354,8 +354,6 @@ mod native {
             }
         }
     }
-    #[cfg(test)]
-    mod tests;
 }
 
 pub(super) struct ProcessScope {

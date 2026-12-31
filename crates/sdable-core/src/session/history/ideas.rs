@@ -6,8 +6,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 mod read;
-#[cfg(test)]
-mod tests;
 mod write;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -353,14 +353,6 @@ impl OpenSpecRuntimeError {
             cause: cause.into(),
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn root_failure(&self) -> &Self {
-        match self {
-            Self::Caused { failure, .. } => failure.root_failure(),
-            failure => failure,
-        }
-    }
 }
 
 impl std::fmt::Display for OpenSpecRuntimeError {
@@ -505,23 +497,6 @@ impl OpenSpecCatalog {
         Ok(self)
     }
 
-    #[cfg(test)]
-    pub(super) fn inspect_with_paths(
-        executor: &dyn CommandExecutor,
-        source_path: &Path,
-        node_command: &Path,
-        cli_path: &Path,
-    ) -> Result<Self, OpenSpecError> {
-        let mut catalog = Self::read_baseline(source_path)?;
-        if catalog.specs.is_empty() {
-            return Ok(catalog);
-        }
-        let gateway =
-            OpenSpecGateway::from_paths(node_command, cli_path).map_err(OpenSpecError::runtime)?;
-        project_catalog_documents(executor, source_path, &gateway, &mut catalog)?;
-        Ok(catalog)
-    }
-
     pub fn directory(source_path: &Path) -> Result<OpenSpecSpecDirectory, OpenSpecError> {
         if !source_path.is_dir() {
             return Err(OpenSpecError::SourceMissing(source_path.to_path_buf()));
@@ -543,20 +518,6 @@ impl OpenSpecCatalog {
         let file = Self::locate_document(source_path, key)?;
         let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node_command)
             .map_err(OpenSpecError::runtime)?;
-        project_document(executor, source_path, &file, key, &gateway)
-    }
-
-    #[cfg(test)]
-    pub(super) fn read_document_with_paths(
-        executor: &dyn CommandExecutor,
-        source_path: &Path,
-        key: &str,
-        node_command: &Path,
-        cli_path: &Path,
-    ) -> Result<SemanticDocument, OpenSpecError> {
-        let file = Self::locate_document(source_path, key)?;
-        let gateway =
-            OpenSpecGateway::from_paths(node_command, cli_path).map_err(OpenSpecError::runtime)?;
         project_document(executor, source_path, &file, key, &gateway)
     }
 }
@@ -754,6 +715,3 @@ fn runtime_status(
         node_selection: resolution.selection,
     }
 }
-
-#[cfg(test)]
-mod tests;

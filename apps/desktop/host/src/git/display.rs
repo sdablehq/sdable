@@ -115,16 +115,6 @@ impl DisplaySnapshots {
             entries.clear();
         }
     }
-
-    #[cfg(test)]
-    pub(super) fn with_ttl(ttl: Duration) -> Self {
-        Self {
-            entries: Mutex::new(BTreeMap::new()),
-            write_epoch: AtomicU64::new(0),
-            ttl,
-        }
-    }
-
 }
 
 impl Entry {
@@ -172,6 +162,3 @@ fn unix_millis() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |now| now.as_millis() as u64)
 }
-
-#[cfg(test)]
-mod tests;

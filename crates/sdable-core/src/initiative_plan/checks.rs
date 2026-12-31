@@ -327,6 +327,3 @@ fn read_check(
         diagnostics,
     })
 }
-
-#[cfg(test)]
-mod tests;

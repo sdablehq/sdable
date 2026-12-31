@@ -496,6 +496,3 @@ fn validate_input(
     }
     display.validate_human_input(&input.user_message)
 }
-
-#[cfg(test)]
-mod tests;

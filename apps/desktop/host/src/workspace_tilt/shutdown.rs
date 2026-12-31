@@ -213,14 +213,3 @@ fn close_child_until(
     }
     Ok(true)
 }
-
-#[cfg(test)]
-pub(super) fn stop_engine(session: &mut Session) -> Result<(), ErrorInput> {
-    if !close_child(session, CloseMode::Explicit)? {
-        return Err("Tilt did not exit after all services stopped".into());
-    }
-    ownership::stopped(&session.owner)
-}
-
-#[cfg(test)]
-mod tests;

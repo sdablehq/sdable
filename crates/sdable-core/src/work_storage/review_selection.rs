@@ -343,6 +343,3 @@ impl<'a> ReviewSelection<'a> {
         Ok(runtime.read_projection(self.evidence, gates, input, selected, false, false))
     }
 }
-
-#[cfg(test)]
-mod tests;

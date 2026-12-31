@@ -3,25 +3,27 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectDependencyBoundary, repositoryFiles } from "./check-dependency-boundary.ts";
-import { inspectRustTestBoundary } from "./rust-test-boundary.ts";
 import { inspectProviderOwnership } from "./provider-ownership.ts";
-import { isJsTestFile } from "../tools/test-source-paths.ts";
-
+import { isJsTestFile, isRustTestFile } from "../tools/test-source-paths.ts";
 
 export function inspectQualityBoundary(root = process.cwd()) {
   const files = repositoryFiles(root);
   const issues = inspectDependencyBoundary(root, files);
-  const rust = inspectRustTestBoundary(root, files);
-  issues.push(...rust.issues);
-  issues.push(...inspectProviderOwnership(root, files).issues);
+  issues.push(...inspectProviderOwnership(root, files));
   for (const file of files) {
     if (file.startsWith("quality/") || file.startsWith("third-party/")) continue;
     if (/^(test-results|playwright-report)\//.test(file)) {
-      issues.push(`${file}: test reports belong in quality/`);
+      issues.push(`${file}: local reports must stay outside tracked sources`);
     }
     if (!/\.(?:[cm]?[jt]sx?|rs)$/.test(file)) continue;
-    if (isJsTestFile(file) || rust.testFiles.has(file)) continue;
+    if (isJsTestFile(file)) continue;
     const source = readFileSync(path.join(root, file), "utf8");
+    if (isRustTestFile(file)) {
+      if (source.split("\n", 1)[0]!.trim() !== "#![cfg(test)]") {
+        issues.push(`${file}: Rust unit test file must begin with #![cfg(test)]`);
+      }
+      continue;
+    }
     const references = [...source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*|include(?:_str)?!\s*\(|#\[path\s*=\s*)["']([^"']+)["']/g)];
     for (const reference of references) {
       const specifier = reference[1]!;
@@ -29,11 +31,8 @@ export function inspectQualityBoundary(root = process.cwd()) {
         && (isJsTestFile(specifier) || isJsTestFile(`${specifier}.ts`))) {
         issues.push(`${file}: production dependency on a unit test file`);
       }
-      if (!reference[1]!.includes("quality/")) continue;
-      const isTestPath = reference[0].startsWith("#[path")
-        && rust.allowedQualityPaths.get(file)?.has(reference[1]!);
-      if (!isTestPath) {
-        issues.push(`${file}: product dependency on quality/ is not an allowed assembly point`);
+      if (specifier.includes("quality/")) {
+        issues.push(`${file}: production code must not depend on quality/`);
       }
     }
   }

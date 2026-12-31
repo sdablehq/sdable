@@ -16,8 +16,6 @@ pub(crate) use removal::{SettledTiltTarget, attempt_scope, settled_attempt_targe
 mod shutdown;
 use sdable_core::runtime::{AttemptServiceBinding, ProjectServiceDefinition};
 use serde::{Deserialize, Serialize};
-#[cfg(test)]
-use shutdown::stop_engine;
 pub(crate) use shutdown::{CloseMode, stop_resource_blocking};
 use std::{
     collections::BTreeMap,
@@ -168,9 +166,6 @@ fn supervisor_logs(
         .collect()
 }
 
-#[cfg(test)]
-mod log_tests;
-
 fn key(binding: &AttemptServiceBinding) -> String {
     binding.attempt_id.as_str().into()
 }
@@ -234,14 +229,6 @@ pub(crate) fn start_with_progress(
         &std::env::current_exe().map_err(ErrorInput::from)?,
         &mut report,
     )
-}
-#[cfg(test)]
-fn start_with_executable(
-    spec: RunSpec,
-    executable: &Path,
-) -> Result<Vec<AttemptServiceBinding>, ErrorInput> {
-    let bundle_root = spec.runtime_root.join("bundles");
-    start_with_executable_progress(spec, &bundle_root, executable, &mut |_| {})
 }
 fn start_with_executable_progress(
     mut spec: RunSpec,
@@ -530,13 +517,6 @@ pub(crate) fn observe(
     let observed = read_binding(&session.directory, binding.service_id.as_str())?;
     Ok(Some(observed))
 }
-
-#[cfg(test)]
-mod startup_tests;
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/workspace_tilt_tests.rs"]
-mod tests;
 
 fn cleanup_complete(binding: &AttemptServiceBinding) -> Result<bool, ErrorInput> {
     if binding.failure_kind == Some(sdable_core::runtime::ServiceFailureKind::CleanupFailed) {

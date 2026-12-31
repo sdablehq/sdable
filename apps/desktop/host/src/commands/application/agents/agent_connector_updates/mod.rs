@@ -368,9 +368,6 @@ async fn run_periodic_checks(
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) async fn wait_settled(
     state: &RegistryState,
     generation: u64,

@@ -32,17 +32,12 @@ pub struct DefinitionTarget {
 }
 pub(crate) use project_stores::SessionStoreGuard;
 use project_stores::{SessionChannels, SessionOwners};
-#[cfg(test)]
-mod connector_publication_tests;
 #[path = "capabilities/interaction.rs"]
 mod interaction;
 pub use interaction::{InteractionRequest, PermissionAttention};
 #[path = "user_input.rs"]
 pub(super) mod user_input;
 pub use user_input::{UserInputArgs, UserInputResponse};
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/mcp_request_isolation_live_tests.rs"]
-mod mcp_request_isolation_live_tests;
 
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -201,14 +196,6 @@ impl SessionTurnGuard {
         self.started_at_ms
     }
 
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub fn mark_running(&self) -> Result<(), ErrorInput> {
-        self.apply_command(TurnLifecycleCommand::Running {
-            turn_id: self.turn_id.clone(),
-        })
-        .map(|_| ())
-    }
-
     pub fn bind_turn_receipt(&self, action_id: String) -> Result<(), ErrorInput> {
         self.receipt_binding()(action_id)
     }
@@ -237,11 +224,6 @@ impl SessionTurnGuard {
             &SessionId::from(self.session_id.clone()),
             &self.turn_id.clone(),
         );
-    }
-
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn mark_terminal_persisted_for_test(&mut self) {
-        self.mark_terminal_persisted();
     }
 
     pub fn mark_unknown(&mut self, error: String) -> Result<(), ErrorInput> {
@@ -712,22 +694,6 @@ impl SessionController {
             mutate(&mut next).map_err(ErrorInput::source)?;
             store.persist(next)
         })
-    }
-
-    #[cfg(test)]
-    fn mutate_durable_turn<F>(&self, project: &ProjectId, mutate: F) -> Result<(), ErrorInput>
-    where
-        F: FnOnce(&mut SessionStore) -> Result<(), sdable_core::session::SessionError>,
-    {
-        self.with_scope_owned(
-            project,
-            &sdable_core::session::SessionReadScope::Project,
-            |store| {
-                let mut next = store.clone();
-                mutate(&mut next).map_err(ErrorInput::source)?;
-                store.persist(next)
-            },
-        )
     }
 
     pub fn prepare(

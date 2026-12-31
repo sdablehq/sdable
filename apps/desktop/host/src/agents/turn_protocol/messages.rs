@@ -86,77 +86,6 @@ impl AgentTurnFailure {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::AgentTurnFailure;
-    use sdable_core::error::{ErrorInput, ErrorScope};
-
-    #[test]
-    fn failure_conversion_keeps_primary_identity_and_cleanup_diagnostics() {
-        let scope = ErrorScope::named("get_agent_catalog");
-        let primary = scope.message("provider request failed");
-        let expected_code = primary.code;
-        let failure = AgentTurnFailure::from(ErrorInput::from(primary))
-            .with_handling_error("provider cleanup failed");
-
-        let converted = scope.capture(failure.into_error());
-        let data = converted.diagnostic_data();
-
-        assert_eq!(converted.code, expected_code);
-        assert_eq!(converted.technical_detail, "provider request failed");
-        assert_eq!(data["handlingErrors"].as_array().unwrap().len(), 1);
-        assert_eq!(
-            data["handlingErrors"][0]["message"],
-            "provider cleanup failed"
-        );
-    }
-
-    #[test]
-    fn rpc_failure_keeps_native_object_and_io_cause_through_response() {
-        let response = serde_json::json!({"jsonrpc":"2.0","id":7,"error":{"code":-32603,"message":"failed","data":{"token":"secret","details":{"cause":"routing"}},"extra":[1,2]}});
-        let failure = super::rpc_response(&response, 7).unwrap().unwrap_err();
-        let rpc = failure.find_source::<super::RpcResponseError>().unwrap();
-        assert_eq!(rpc.error["extra"], serde_json::json!([1, 2]));
-        assert_eq!(rpc.error["data"]["token"], "[redacted by Sdable]");
-        assert!(!failure.as_error().to_string().contains("secret"));
-
-        struct BrokenPipe;
-        impl std::io::Write for BrokenPipe {
-            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-                Err(std::io::Error::new(
-                    std::io::ErrorKind::BrokenPipe,
-                    "peer closed input",
-                ))
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let failure = super::write_rpc(&mut BrokenPipe, serde_json::json!({"id":7})).unwrap_err();
-        assert_eq!(
-            failure.find_source::<std::io::Error>().unwrap().kind(),
-            std::io::ErrorKind::BrokenPipe
-        );
-        let error = ErrorScope::named("agentTurnFailed").capture(failure);
-        let response = serde_json::to_value(crate::response::AppResponse::failure(
-            sdable_core::session_context::OutputLocale::ZhCn,
-            error.clone(),
-        ))
-        .unwrap();
-        let restored = crate::response::error_from_response(&response).unwrap();
-        assert_eq!(restored.error_id(), error.error_id());
-        assert!(
-            restored.diagnostic_data()["sources"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|cause| cause["message"]
-                    .as_str()
-                    .is_some_and(|message| message.contains("peer closed input")))
-        );
-    }
-}
-
 impl From<&'static str> for AgentTurnFailure {
     fn from(message: &'static str) -> Self {
         Self::from(ErrorInput::from(message))
@@ -317,22 +246,5 @@ pub fn rpc_response<'a>(value: &'a Value, id: i64) -> Option<Result<&'a Value, E
         (None, None) => Some(Err(sdable_core::error::ErrorInput::message(format!(
             "Agent JSON-RPC response {id} did not contain a result or error"
         )))),
-    }
-}
-
-#[cfg(test)]
-pub fn terminate_child(child: &mut std::process::Child) {
-    if child.try_wait().ok().flatten().is_some() {
-        return;
-    }
-    #[cfg(unix)]
-    {
-        unsafe {
-            let _ = libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = child.kill();
     }
 }

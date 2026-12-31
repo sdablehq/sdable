@@ -105,8 +105,6 @@ export function rustBoundary(root: string, files: readonly string[]) {
     }
     for (const include of includes) {
       const resolved = path.resolve(root, path.dirname(file), include);
-      const relative = path.relative(root, resolved);
-      if (isRustTestFile(relative) && within(relative, "quality/cases/rust")) continue;
       guard.file(root, file, owner, resolved, include);
     }
   }

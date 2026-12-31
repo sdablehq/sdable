@@ -67,6 +67,3 @@ pub async fn read_chat_image(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests;

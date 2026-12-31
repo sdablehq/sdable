@@ -27,6 +27,9 @@
     },
     {
       "path": "apps/desktop/tsconfig.app.json"
+    },
+    {
+      "path": "quality/tsconfig.node.json"
     }
   ]
 }

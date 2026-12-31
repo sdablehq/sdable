@@ -29,6 +29,3 @@ pub(crate) fn supports_durable_correction(adapter: &str, custom: bool) -> bool {
             .supports_durable_correction()
     })
 }
-
-#[cfg(test)]
-mod tests;

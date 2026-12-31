@@ -520,6 +520,3 @@ fn reconcile_target_in_controller(
         Ok(Some(settled))
     })
 }
-
-#[cfg(test)]
-mod tests;

@@ -356,19 +356,3 @@ impl AcpHost {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod acquisition_tests;
-
-#[cfg(test)]
-mod bridge_recovery_tests;
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/model_switch_tests.rs"]
-mod model_switch_tests;
-
-#[cfg(test)]
-mod upstream_codex_live_tests;

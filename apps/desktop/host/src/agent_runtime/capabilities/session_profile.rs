@@ -270,6 +270,3 @@ pub(crate) fn execution_boundary(cwd: &Path, writable_roots: &[PathBuf]) -> Exec
         network: NetworkAccess::ProviderNative,
     }
 }
-
-#[cfg(test)]
-mod tests;

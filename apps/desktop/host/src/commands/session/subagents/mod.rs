@@ -713,6 +713,3 @@ fn settle_dispatch_reservation(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

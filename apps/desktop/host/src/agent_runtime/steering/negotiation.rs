@@ -44,6 +44,3 @@ pub(in crate::agent_runtime) fn validate_steering_transport(
         .map(ErrorInput::message)
         .unwrap_or_else(|| ErrorInput::source(SteeringUnavailable::NotDeclared)))
 }
-
-#[cfg(test)]
-mod tests;

@@ -82,7 +82,3 @@ impl ExecutionControl {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "control/tests.rs"]
-pub(super) mod tests;

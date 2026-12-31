@@ -1,13 +1,6 @@
 use super::*;
 use sdable_core::error::ErrorInput;
 
-#[cfg(any(
-    test,
-    feature = "definition-command-test-support",
-    feature = "native-acceptance-test-support"
-))]
-use crate::control_plane::shutdown::CloseReport;
-
 impl SessionController {
     pub(crate) fn stop_session_runtime(&self, session: &str) -> Result<(), ErrorInput> {
         let sessions = [session.to_owned()];
@@ -195,74 +188,6 @@ impl SessionController {
             },
             |_| {},
         )
-    }
-
-    #[cfg(any(
-        test,
-        feature = "definition-command-test-support",
-        feature = "native-acceptance-test-support"
-    ))]
-    pub(crate) fn close_agent_connections(
-        &self,
-        timeout: Duration,
-    ) -> Result<Vec<String>, ErrorInput> {
-        let outcome = self.close_connections_for_mode(
-            crate::control_plane::shutdown::StopMode::Normal,
-            timeout,
-        )?;
-        if outcome.pending.is_empty() {
-            return Ok(outcome.recovery);
-        }
-        Err(ErrorInput::message(format!(
-            "ACP connections remain unconfirmed: {}",
-            outcome.pending.join("; ")
-        )))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn request_close_agent_connections(
-        &self,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        self.close_connections_for_mode(crate::control_plane::shutdown::StopMode::Normal, timeout)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn force_close_agent_connections(
-        &self,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        self.close_connections_for_mode(crate::control_plane::shutdown::StopMode::Force, timeout)
-    }
-
-    #[cfg(any(
-        test,
-        feature = "definition-command-test-support",
-        feature = "native-acceptance-test-support"
-    ))]
-    fn close_connections_for_mode(
-        &self,
-        mode: crate::control_plane::shutdown::StopMode,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
-        let report = self
-            .runtime
-            .owners
-            .request_stop(mode)?
-            .wait_settled_with(Instant::now() + timeout, |processes| {
-                self.receive_idle_instances(processes)
-            });
-        if !report.failures.is_empty() {
-            return Err(ErrorInput::combined(
-                "ACP connection close failed",
-                report
-                    .failures
-                    .into_iter()
-                    .map(|failure| failure.error)
-                    .collect(),
-            ));
-        }
-        Ok(report)
     }
 }
 

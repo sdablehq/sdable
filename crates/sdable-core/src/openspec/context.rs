@@ -66,6 +66,3 @@ fn valid_spec_key(value: &str) -> bool {
                 && !segment.contains("--")
         })
 }
-
-#[cfg(test)]
-mod tests;

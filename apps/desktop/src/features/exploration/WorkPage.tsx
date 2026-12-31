@@ -1,4 +1,3 @@
-import { locales } from "../../i18n/locales";
 import { Concept } from "../../components/ui/Concept";
 import { useState } from "react";
 import { SessionTimeline } from "./SessionTimeline";
@@ -95,10 +94,10 @@ export function WorkPage({ work, ...props }: Props) {
   const edits = useEditRequests(project);
   const [query, search] = useState("");
   if (shelf === "guide") return <GuidePage project={project} />;
-  const t = locales[zh ? "zh-CN" : "en-US"];
+  const locale = zh ? "zh-CN" : "en-US";
   const trials = zh ? "全部实验" : "Experiments";
-  const heading = shelf === "recent" ? <Concept kind="home" display="text" t={t} />
-    : shelf === "artifacts" ? <Concept kind="artifact" display="text" plural t={t} /> : trials;
+  const heading = shelf === "recent" ? <Concept kind="home" display="text" locale={locale} />
+    : shelf === "artifacts" ? <Concept kind="artifact" display="text" plural locale={locale} /> : trials;
   const match = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase());
   const experiments = catalog.experiments;
   const chosen = experiments.find((e) => e.id === current.experiment);
@@ -155,7 +154,7 @@ export function WorkPage({ work, ...props }: Props) {
       <header className="explore-header workspace-page-header" data-tauri-drag-region>
         <h1 className="workspace-page-title">{heading}</h1>
         {!home && <button type="button" onClick={() => go({ shelf: shelf === "trials" ? "artifacts" : "trials" })}>
-          {shelf === "trials" ? <Concept kind="artifact" plural t={t} /> : <><Concept kind="experiment" display="icon" />{trials}</>}
+          {shelf === "trials" ? <Concept kind="artifact" plural locale={locale} /> : <><Concept kind="experiment" display="icon" />{trials}</>}
         </button>}
         {!home && <input
           type="search"

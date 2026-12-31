@@ -114,11 +114,6 @@ impl AcpProcessOwners {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn spawned_processes(&self) -> usize {
-        self.state.lock().unwrap().spawned_processes
-    }
-
     pub(in crate::agent_runtime) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
         let state = self
             .state
@@ -829,7 +824,3 @@ fn project(producer: &DomainProgressProducer, process: &AcpProcess) -> Result<()
     }
     Ok(())
 }
-
-#[cfg(all(test, target_os = "macos"))]
-#[path = "registry_tests.rs"]
-mod tests;

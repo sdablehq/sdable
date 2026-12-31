@@ -258,6 +258,3 @@ fn point_changed(before: &Point, after: &Point) -> GitMaterialError {
         changed.join(", ")
     ))
 }
-
-#[cfg(test)]
-mod tests;

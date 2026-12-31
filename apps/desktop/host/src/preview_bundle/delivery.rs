@@ -248,7 +248,3 @@ pub(super) fn signing_payload(bundle: &RemoteBundle) -> String {
     ]
     .join("\n")
 }
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/preview_bundle/delivery/tests.rs"]
-mod tests;

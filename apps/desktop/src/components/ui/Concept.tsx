@@ -1,5 +1,5 @@
 import { useLocale } from "../../i18n";
-import type { Translation } from "../../i18n/locales";
+import { locales, type Locale, type Translation } from "../../i18n/locales";
 import {
   BeakerIcon, BranchRequestIcon, CompassNorthwestIcon, ConversationIcon, DocumentCheckmarkIcon,
   FlagIcon, LayerDiagonalIcon, LightbulbIcon, TopicIcon,
@@ -32,7 +32,8 @@ const concepts = {
 
 export type ConceptKind = keyof typeof concepts;
 
-export function conceptLabel(kind: ConceptKind, t: Translation, plural = false) {
+export function conceptLabel(kind: ConceptKind, language: Translation | Locale, plural = false) {
+  const t = typeof language === "string" ? locales[language] : language;
   const entry = concepts[kind];
   return t[plural && "plural" in entry ? entry.plural : entry.label];
 }
@@ -43,6 +44,7 @@ type Props = {
   size?: number;
   plural?: boolean;
   t?: Translation;
+  locale?: Locale;
 };
 
 function LocalLabel({ kind, plural }: Pick<Props, "kind" | "plural">) {
@@ -50,15 +52,16 @@ function LocalLabel({ kind, plural }: Pick<Props, "kind" | "plural">) {
   return conceptLabel(kind, t, plural);
 }
 
-export function Concept({ kind, display = "both", size = 15, plural = false, t }: Props) {
+export function Concept({ kind, display = "both", size = 15, plural = false, t, locale }: Props) {
   const { Icon } = concepts[kind];
+  const language = locale ?? t;
   return (
     <>
       {display !== "text" && (
         <Icon className="work-object-icon" data-concept={kind} size={size} aria-hidden="true" />
       )}
       {display !== "icon" && (
-        <span>{t ? conceptLabel(kind, t, plural) : <LocalLabel kind={kind} plural={plural} />}</span>
+        <span>{language ? conceptLabel(kind, language, plural) : <LocalLabel kind={kind} plural={plural} />}</span>
       )}
     </>
   );

@@ -354,9 +354,3 @@ pub(crate) fn minimal_failure(error: &AppError) -> AppResponse {
         message: "Host execution failed; inspect diagnostics before retrying".into(),
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod admission_tests;

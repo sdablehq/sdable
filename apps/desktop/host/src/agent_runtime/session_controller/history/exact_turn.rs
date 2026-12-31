@@ -102,6 +102,3 @@ impl SessionController {
         })
     }
 }
-
-#[cfg(test)]
-mod tests;

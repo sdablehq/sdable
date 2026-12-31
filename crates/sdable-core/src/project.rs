@@ -734,26 +734,6 @@ fn remove_project_control(source_path: &Path, project_id: &ProjectId) -> Result<
     Ok(())
 }
 
-#[cfg(test)]
-fn initialize_git(path: &Path) -> Result<(), RegistryError> {
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(path)
-        .arg("init")
-        .output()
-        .map_err(|error| RegistryError::from_cause(RegistryError::GitInitFailed, error))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(RegistryError::GitInitFailed(if message.is_empty() {
-            format!("git exited with {}", output.status)
-        } else {
-            message
-        }))
-    }
-}
-
 pub fn remove_project_management(
     project: &Project,
     management_root: &Path,
@@ -817,9 +797,3 @@ pub fn remove_project_management(
     remove_project_control(&project.source_path, &project.id)?;
     Ok(project.clone())
 }
-
-#[cfg(test)]
-pub(crate) mod fixture;
-
-#[cfg(test)]
-mod tests;

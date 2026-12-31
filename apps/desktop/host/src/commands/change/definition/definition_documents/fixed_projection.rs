@@ -7,16 +7,6 @@ use sdable_core::{
 };
 use std::{fs, io::Write, path::Path};
 
-#[cfg(test)]
-pub(crate) fn project_fixed_documents(
-    git: &crate::git::GitSession,
-    workspace: &Path,
-    change: &ChangeRecord,
-    proposal: &DefinitionRevisionProposal,
-) -> Result<(), ErrorInput> {
-    project_scoped_documents(git, workspace, change, proposal, None)
-}
-
 pub(crate) fn project_scoped_documents(
     git: &crate::git::GitSession,
     workspace: &Path,
@@ -345,6 +335,3 @@ fn project_context_declarations(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

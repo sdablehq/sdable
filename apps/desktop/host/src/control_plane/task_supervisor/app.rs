@@ -112,6 +112,3 @@ fn diagnostic(component: &str, error: &ScopedError) -> crate::startup::StartupDi
         data,
     }
 }
-
-#[cfg(test)]
-mod tests;

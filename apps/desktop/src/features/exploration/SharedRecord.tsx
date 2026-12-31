@@ -1,5 +1,4 @@
 import { conceptLabel } from "../../components/ui/Concept";
-import { locales } from "../../i18n/locales";
 import { ObjectReference, type WorkItem } from "./WorkObject";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SendIcon } from "../../components/ui/icons";
@@ -69,7 +68,7 @@ function collect(detail: Detail, zh: boolean) {
         name, "artifact", decision.version,
       );
   }
-  const changeLabel = conceptLabel("change", locales[zh ? "zh-CN" : "en-US"]);
+  const changeLabel = conceptLabel("change", zh ? "zh-CN" : "en-US");
   for (const change of detail.changes ?? []) {
     add("created" + change.id, change.created, zh ? "创建变更" : "Created change", change.title, "change", change.id);
     const times = change.times ?? {};

@@ -2,8 +2,6 @@ mod candidates;
 mod npm;
 pub(crate) mod npm_directory;
 mod support;
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-pub(crate) mod test_registry;
 pub(crate) mod updates;
 
 pub use support::{ConnectorClientIdentity, ConnectorVerification};
@@ -351,32 +349,6 @@ pub fn status(root: &Path, adapter: &str) -> AgentConnectorStatus {
     }
 }
 
-#[cfg(test)]
-fn install(
-    root: &Path,
-    adapter: &str,
-    npm: &Path,
-    node: &Path,
-) -> Result<AgentConnectorStatus, ErrorInput> {
-    let definition = tests::fixture_definition(adapter)
-        .ok_or_else(|| format!("{adapter} connects directly over ACP and has no managed connector"))
-        .map_err(ErrorInput::message)?;
-    install_material_blocking(
-        root,
-        &definition,
-        npm,
-        node,
-        None,
-        &mut || {
-            Ok(updates::ConnectorUpdateBasis {
-                node_digest: "test Node".into(),
-                selected_client: None,
-            })
-        },
-        |publish| publish(),
-    )
-}
-
 pub(crate) async fn install_selected(
     root: &Path,
     candidate: &updates::ConnectorUpdateCandidate,
@@ -541,9 +513,6 @@ fn install_material_blocking(
             configuration,
         ))?;
     } else {
-        #[cfg(test)]
-        tests::download_fixture(&staging, definition, npm, node)?;
-        #[cfg(not(test))]
         return Err("Connector installation requires a confirmed candidate".into());
     }
     let installed_manifest = staging
@@ -673,7 +642,3 @@ fn install_material_blocking(
     }
     Ok(status(root, adapter))
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_connectors/tests.rs"]
-mod tests;

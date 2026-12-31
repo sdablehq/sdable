@@ -360,33 +360,6 @@ impl AgentRuntimeSupervisor {
             .driver(adapter))
     }
 
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn steering_driver(
-        &self,
-        adapter: &str,
-        session: &str,
-    ) -> Result<Option<Driver>, ErrorInput> {
-        let bindings = self
-            .bindings
-            .lock()
-            .map_err(|_| "Agent binding lock poisoned")?;
-        let Some(binding) = bindings.get(session) else {
-            return Ok(None);
-        };
-        if binding.closing
-            || !matches!(binding.owner, Owner::Published(_))
-            || binding.adapter != adapter
-        {
-            return Ok(None);
-        }
-        let Some(bound) = binding.owner.upgrade() else {
-            return Ok(None);
-        };
-        Ok(self
-            .prepared_driver(adapter)?
-            .filter(|current| Arc::ptr_eq(current, &bound)))
-    }
-
     pub(in crate::agent_runtime) fn steering_binding(
         &self,
         adapter: &str,
@@ -416,31 +389,6 @@ impl AgentRuntimeSupervisor {
             .owner
             .upgrade()
             .map(|driver| (driver, admission.clone())))
-    }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn hold_test_turn<'a>(
-        &'a self,
-        adapter: &str,
-        session: &'a str,
-    ) -> Result<impl Drop + 'a, ErrorInput> {
-        let turn = self.acquire_driver(adapter, session, true)?;
-        turn.admission
-            .as_ref()
-            .unwrap()
-            .dispatched
-            .store(true, Ordering::Release);
-        Ok(turn)
-    }
-
-    #[cfg(test)]
-    fn acquire_driver<'a>(
-        &'a self,
-        adapter: &str,
-        session: &'a str,
-        turn: bool,
-    ) -> Result<Acquisition<'a>, ErrorInput> {
-        self.acquire_for(adapter, session, turn, None)
     }
 
     fn acquire_for<'a>(
@@ -734,16 +682,6 @@ impl AgentRuntimeSupervisor {
             History::Page(request),
         )
     }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn history_read_mode(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadMode, ErrorInput> {
-        self.history_read_mode_bound(adapter, session_id, model, permission_mode, None)
-    }
     pub(in crate::agent_runtime) fn history_read_mode_bound(
         &self,
         adapter: &str,
@@ -756,26 +694,6 @@ impl AgentRuntimeSupervisor {
         acquired
             .driver
             .history_mode(session_id, model, permission_mode)
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn read_full_history(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        provider_session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        self.read_full_history_with_roots(
-            adapter,
-            session_id,
-            provider_session_id,
-            cwd,
-            model,
-            permission_mode,
-            None,
-        )
     }
 
     pub(in crate::agent_runtime) fn read_full_history_with_roots(
@@ -796,29 +714,6 @@ impl AgentRuntimeSupervisor {
             model,
             permission_mode,
             History::Full(provider_session_id, roots),
-        )
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn run_turn<F, G>(
-        &self,
-        session_id: &str,
-        adapter: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        on_dispatched: G,
-        mut on_delta: F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot),
-        G: FnMut() -> Result<(), ErrorInput>,
-    {
-        self.run_turn_bound(
-            session_id,
-            adapter,
-            request,
-            None,
-            |_, _| Ok(()),
-            on_dispatched,
-            |snapshot, _| on_delta(snapshot),
         )
     }
 
@@ -886,6 +781,3 @@ impl AgentRuntimeSupervisor {
         result
     }
 }
-
-#[cfg(test)]
-mod independent_driver;

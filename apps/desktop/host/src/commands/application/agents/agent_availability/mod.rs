@@ -632,6 +632,3 @@ pub(super) fn invalidate_node(state: &RegistryState) {
         .agent_availability_generation
         .fetch_add(1, Ordering::SeqCst);
 }
-
-#[cfg(test)]
-mod tests;

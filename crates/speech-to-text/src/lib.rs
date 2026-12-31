@@ -147,6 +147,3 @@ impl Recognizer {
         Ok(self.session.run(pcm, &options)?.text)
     }
 }
-
-#[cfg(test)]
-mod tests;

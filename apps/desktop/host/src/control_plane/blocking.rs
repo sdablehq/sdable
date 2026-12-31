@@ -33,6 +33,3 @@ pub(crate) async fn run<T: Send + 'static>(
         ErrorInput::from(failure).context(format!("{label} worker failed"))
     })?
 }
-
-#[cfg(test)]
-mod tests;

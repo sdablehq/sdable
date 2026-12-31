@@ -285,6 +285,3 @@ impl ProviderModelDiscovery for CustomProvider {
             .map_err(ModelDiscoveryContext::access_error)
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

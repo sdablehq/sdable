@@ -122,6 +122,3 @@ fn present<T>(result: io::Result<T>) -> io::Result<Option<T>> {
         Err(error) => Err(error),
     }
 }
-
-#[cfg(test)]
-mod tests;

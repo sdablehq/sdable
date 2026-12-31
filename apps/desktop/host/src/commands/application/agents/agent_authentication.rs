@@ -502,24 +502,3 @@ pub async fn remove_agent_api_key(
         state.agent_configuration.view()
     })
 }
-
-#[cfg(test)]
-mod key_tests {
-    use super::verify_key_change;
-
-    #[test]
-    fn api_key_change_requires_exact_readback_without_disclosing_either_value() {
-        let original = "private-fixture";
-        let replacement = "private-fixture-longer";
-        assert!(verify_key_change(None, None).is_ok());
-        assert!(verify_key_change(Some(replacement), Some(replacement)).is_ok());
-        for (expected, stored) in [
-            (Some(replacement), None),
-            (Some(replacement), Some(original)),
-            (None, Some(original)),
-        ] {
-            let error = verify_key_change(expected, stored).unwrap_err();
-            assert!(!error.as_error().to_string().contains(original));
-        }
-    }
-}

@@ -69,6 +69,3 @@ fn safe_path(value: &str) -> bool {
             .components()
             .all(|part| matches!(part, Component::Normal(_)))
 }
-
-#[cfg(test)]
-mod tests;

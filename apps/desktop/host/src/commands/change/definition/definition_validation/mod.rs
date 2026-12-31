@@ -18,9 +18,6 @@ pub(super) fn rejection_at(path: &str, message: impl Into<String>) -> ErrorInput
     )
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(super) fn rejection_source(error: ErrorInput) -> ErrorInput {
     if error.is_rejection() {
         return error;

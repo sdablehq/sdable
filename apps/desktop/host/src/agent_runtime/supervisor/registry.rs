@@ -131,26 +131,4 @@ impl<T: SessionDriver + 'static> HostsGuard<'_, T> {
     ) -> Result<(), ErrorInput> {
         self.registry.publish(adapter, host)
     }
-
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn insert(&mut self, adapter: String, host: Arc<T>) {
-        self.remove(&adapter);
-        self.publish(adapter, host).unwrap();
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn contains_key(&self, adapter: &str) -> bool {
-        self.get(adapter).is_some()
-    }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn is_empty(&self) -> bool {
-        self.values().next().is_none()
-    }
-}
-
-#[cfg(test)]
-impl<T: SessionDriver + 'static> std::ops::Index<&str> for HostsGuard<'_, T> {
-    type Output = Arc<T>;
-    fn index(&self, adapter: &str) -> &Self::Output {
-        self.get(adapter).unwrap()
-    }
 }

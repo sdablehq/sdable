@@ -118,6 +118,3 @@ impl DefinitionRevisionInput {
         )
     }
 }
-
-#[cfg(test)]
-mod tests;

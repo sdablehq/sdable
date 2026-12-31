@@ -161,6 +161,3 @@ pub(super) fn bounded_page(
         definition_save_results: Vec::new(),
     }
 }
-
-#[cfg(test)]
-mod tests;

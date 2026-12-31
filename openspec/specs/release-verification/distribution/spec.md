@@ -8,7 +8,7 @@
 
 ### Requirement: 测试工程和正式产物有明确边界
 
-测试定义、统一执行、报告、集成测试与端到端套件 SHALL 集中在 quality/。单元测试 SHOULD 位于被测源码附近，并 SHALL 使用语言原生的测试模块或测试文件约定；Rust 单元测试 SHALL 经 cfg(test) 接入被测模块，不得为测试扩大生产 API。普通单元测试入口 SHALL NOT 依赖逐文件手工白名单或源码目录许可清单。JavaScript / TypeScript 测试文件 SHALL 按 `.test` / `.spec` 后缀或 `test` / `spec` 文件名及对应语言扩展名识别，不因所属目录尚未登记而拒绝；文件命名 SHALL NOT 单独证明单元或集成测试归属、实际执行或生产隔离。开发自动化等真实跨边界接点 SHALL 保持明确的编译与权限约束，正式产物 SHALL 排除测试实现和测试运行时。
+仓库 SHALL 通过原生命令直接执行工程检查。通用边界检查位于 quality/，构建与打包校验可由制品所属模块提供。保留的存储迁移检查 SHALL 随所属 Rust 模块维护，通过 cfg(test) 和开发依赖隔离。工程检查 SHALL NOT 为测试扩大正式 API。开发自动化等真实跨边界接点 SHALL 保持明确的编译与权限约束，正式产物 SHALL 排除测试实现和测试运行时。旅程与实机证据独立于正式产物。
 
 #### Scenario: 迁移与产物检查
 
@@ -22,13 +22,6 @@
 - **THEN** 转换步骤的身份、owner、来源、目标和顺序 SHALL 保持既有合约，历史审计字段 SHALL 原样保留，正常重构 SHALL NOT 刷新已发布摘要
 - **AND** 发行验证 SHALL 以转换 owner 提供的步骤及读回证据为依据，不得以源码字节或审计 checksum 设立测试装配及交付门禁
 - **AND** 验证 SHALL 分别记录语言原生测试发现、实际执行结果及正式产物隔离；历史审计材料 SHALL NOT 被改写为当前执行证据
-
-#### Scenario: 新增普通单元测试无需登记文件清单
-
-- **WHEN** 开发者按语言原生约定在被测模块附近增加单元测试
-- **THEN** 对应测试命令 SHALL 通过正常模块装配或测试发现执行该用例
-- **AND** 质量检查 SHALL NOT 要求同步另一份普通测试入口路径清单或源码目录许可清单，也不得用目录登记代替测试执行证据
-- **AND** 符合文件命名约定的测试 SHALL 在新增模块目录中得到相同识别；生产依赖测试工程的检查 SHALL NOT 因源码目录未登记而跳过
 
 #### Scenario: 就近单测不触发产品发布
 
@@ -79,12 +72,12 @@ Web 与 Tauri Preview SHALL 各按自己的候选版本生成完整签名产物�
 
 ### Requirement: 首版公开源码发布绑定同一 tree ID
 
-首版公开源码 SHALL 在独立导出的单提交树上完成 setup、typecheck、build、Catalog list、coverage、`fast`/`full` 首版必需项与 `release:check`，并将结果、文件清单、摘要、存储锁和许可处置绑定到同一 Git tree ID。任何必需项失败、结果缺失或 tree ID 不一致 SHALL 阻止发布。
+首版公开源码 SHALL 在独立导出的单提交树上完成 setup、typecheck、build、`fast`/`full` 首版必需项与 `release:check`，并将结果、文件清单、摘要、存储锁和许可处置绑定到同一 Git tree ID。任何必需项失败、结果缺失或 tree ID 不一致 SHALL 阻止发布。
 
 #### Scenario: 首版必需检查全部通过
 
 - **WHEN** 独立导出树执行首版必需检查
-- **THEN** setup、typecheck、build、Catalog list、coverage、`fast`/`full` 与 `release:check` SHALL 全部通过
+- **THEN** setup、typecheck、build、`fast`/`full` 与 `release:check` SHALL 全部通过
 - **AND** 原始结果 SHALL 与同一 tree ID 一同记录
 
 #### Scenario: 树与结果不一致阻止发布

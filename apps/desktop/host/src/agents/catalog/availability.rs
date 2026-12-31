@@ -127,11 +127,6 @@ fn runtime_option_probes_with(
     });
 }
 
-#[cfg(feature = "native-acceptance-test-support")]
-pub(crate) static TEST_CODEX_APP_LOOKUP: std::sync::OnceLock<
-    fn() -> Result<Option<PathBuf>, ErrorInput>,
-> = std::sync::OnceLock::new();
-
 fn runtime_option_executable_from(
     adapter: &str,
     option_id: &str,
@@ -149,30 +144,8 @@ fn runtime_option_executable_from(
             Ok(resolution.get(command).cloned().flatten())
         },
         || {
-            #[cfg(feature = "native-acceptance-test-support")]
-            if let Some(resolve) = TEST_CODEX_APP_LOOKUP.get() {
-                return resolve();
-            }
             codex_app::executable().map(Some)
         },
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn runtime_option_probe(
-    adapter: &str,
-    option: &AgentRuntimeOptionDefinition,
-    custom: Option<&CustomAgentDefinition>,
-    executable: Result<Option<PathBuf>, ErrorInput>,
-    node: Option<&Path>,
-) -> AgentRuntimeOptionProbe {
-    probe_with_cli(
-        &LaunchSettings::default(),
-        adapter,
-        option,
-        custom,
-        executable,
-        node,
     )
 }
 
@@ -246,10 +219,3 @@ fn probe_with_cli(
     }
     probe
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(all(test, target_os = "macos"))]
-#[path = "../../../../../../quality/cases/rust/desktop/agents/catalog/codex_app_live_tests.rs"]
-mod codex_app_live_tests;

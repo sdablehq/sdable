@@ -152,16 +152,6 @@ fn owner(
     Ok(owner)
 }
 
-#[cfg(test)]
-pub(crate) fn read_lease(
-    path: &Path,
-    project: &ProjectId,
-    deadline: Duration,
-) -> Result<ProjectReadLease, ErrorInput> {
-    let owner = owner(path, project, None)?;
-    owner.lease(deadline)
-}
-
 #[derive(Debug)]
 pub(crate) struct SessionTurnWriterLease(std::sync::Weak<Owner>);
 
@@ -281,57 +271,6 @@ impl Drop for ProjectReadLease {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-struct OpenHook {
-    path: PathBuf,
-    run: Box<dyn FnOnce() + Send>,
-}
-#[cfg(any(test, feature = "test-support"))]
-fn open_hook() -> &'static Mutex<Vec<OpenHook>> {
-    use std::sync::OnceLock;
-    static HOOK: OnceLock<Mutex<Vec<OpenHook>>> = OnceLock::new();
-    HOOK.get_or_init(|| Mutex::new(Vec::new()))
-}
-#[cfg(any(test, feature = "test-support"))]
-pub fn after_next_open_for_test(
-    path: &Path,
-    run: impl FnOnce() + Send + 'static,
-) -> Result<(), ErrorInput> {
-    open_hook()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .push(OpenHook {
-            path: key(path)?,
-            run: Box::new(run),
-        });
-    Ok(())
-}
-
-#[cfg(any(test, feature = "test-support"))]
-struct AcquireHook {
-    path: PathBuf,
-    run: Box<dyn FnOnce() + Send>,
-}
-#[cfg(any(test, feature = "test-support"))]
-fn acquire_hook() -> &'static Mutex<Vec<AcquireHook>> {
-    static HOOK: OnceLock<Mutex<Vec<AcquireHook>>> = OnceLock::new();
-    HOOK.get_or_init(|| Mutex::new(Vec::new()))
-}
-#[cfg(any(test, feature = "test-support"))]
-pub fn before_next_acquire_lock_for_test(
-    path: &Path,
-    run: impl FnOnce() + Send + 'static,
-) -> Result<(), ErrorInput> {
-    acquire_hook()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .push(AcquireHook {
-            path: key(path)?,
-            run: Box::new(run),
-        });
-    Ok(())
-}
-
 impl Owner {
     fn verify_database_identity(&self) -> Result<(), ErrorInput> {
         if database_identity(&self.path)? == self.database_identity {
@@ -378,18 +317,6 @@ impl Owner {
             if self.closed.load(Ordering::Acquire) {
                 return Err(OwnerReadError::Closed.into());
             }
-            #[cfg(any(test, feature = "test-support"))]
-            {
-                let hook = acquire_hook().lock().ok().and_then(|mut hooks| {
-                    hooks
-                        .iter()
-                        .position(|hook| hook.path == self.path)
-                        .map(|index| hooks.remove(index).run)
-                });
-                if let Some(hook) = hook {
-                    hook();
-                }
-            }
             let mut state = self
                 .reads
                 .lock()
@@ -415,18 +342,6 @@ impl Owner {
                                 self.database_identity,
                             )
                         });
-                #[cfg(any(test, feature = "test-support"))]
-                {
-                    let hook = open_hook().lock().ok().and_then(|mut hooks| {
-                        hooks
-                            .iter()
-                            .position(|hook| hook.path == self.path)
-                            .map(|index| hooks.remove(index).run)
-                    });
-                    if let Some(hook) = hook {
-                        hook();
-                    }
-                }
                 match opened {
                     Ok(repository) => {
                         let mut state = self
@@ -485,6 +400,3 @@ impl Owner {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

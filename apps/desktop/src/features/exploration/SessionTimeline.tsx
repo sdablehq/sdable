@@ -2,7 +2,6 @@ import { Concept, conceptLabel } from "../../components/ui/Concept";
 import { Fragment, useMemo, useState } from "react";
 import { SessionIdeas, useIdeaCounts } from "./SessionIdeas";
 import { stageLabel } from "./SharedRecord";
-import { locales } from "../../i18n/locales";
 import type { Work } from "./work";
 import type { Destination } from "./recent";
 import "./sessionTimeline.scss";
@@ -11,7 +10,7 @@ type Child = { kind: Destination; id: string; title: string; label: string; stag
 type Branch = { children: Child[] };
 
 function branches({ catalog, index, zh }: Work) {
-  const t = locales[zh ? "zh-CN" : "en-US"];
+  const locale = zh ? "zh-CN" : "en-US";
   const entries = new Map<string, Branch>();
   for (const session of catalog.conversations)
     if (!session.dispatchOrigin) entries.set(session.id, { children: [] });
@@ -26,16 +25,16 @@ function branches({ catalog, index, zh }: Work) {
   for (const link of catalog.spaceSources ?? []) {
     const space = spaces.get(link.space);
     if (space) entries.get(link.session)?.children.push({
-      kind: "space", id: space.id, title: space.title, label: space.archived ? (zh ? "已归档" : "Archived") : conceptLabel("space", t),
+      kind: "space", id: space.id, title: space.title, label: space.archived ? (zh ? "已归档" : "Archived") : conceptLabel("space", locale),
     });
   }
   for (const experiment of catalog.experiments) {
     const branch = experiment.source && entries.get(experiment.source);
     if (!branch) continue;
     if (!experiment.finished)
-      branch.children.push({ kind: "experiment", id: experiment.id, title: experiment.title, label: conceptLabel("experiment", t) });
+      branch.children.push({ kind: "experiment", id: experiment.id, title: experiment.title, label: conceptLabel("experiment", locale) });
     else for (const version of experiment.versions) {
-      if (version.available) branch.children.push({ kind: "artifact", id: version.id, title: version.title, label: conceptLabel("artifact", t) });
+      if (version.available) branch.children.push({ kind: "artifact", id: version.id, title: version.title, label: conceptLabel("artifact", locale) });
     }
   }
   return catalog.conversations.flatMap(session => {

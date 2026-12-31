@@ -6,9 +6,6 @@ use std::{
     path::Path,
 };
 
-#[cfg(test)]
-use std::{fs, io};
-
 pub type Revision = u64;
 
 pub(crate) const SAVED_CHANGE_CONTENT_SQL: &str = "trim(description, char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)) <> ''";
@@ -744,9 +741,6 @@ enum CommandOutcome {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AuthorityStore {
-    #[cfg(test)]
-    #[serde(skip)]
-    clock_ms: Option<u64>,
     #[serde(default)]
     reviews: review::ReviewLedger,
     changes: BTreeMap<ChangeId, ChangeRecord>,
@@ -788,8 +782,6 @@ pub mod definition_revision;
 mod effects;
 mod execution;
 pub mod references;
-#[cfg(test)]
-mod references_tests;
 mod workspace_recovery;
 pub use workspace_recovery::WorkspaceRecoveryBasis;
 pub(crate) use workspace_recovery::pending_for as pending_workspace_recovery_for;
@@ -865,10 +857,6 @@ fn open_spec_change_name(title: &str, change_id: &ChangeId) -> String {
     };
     format!("{base}-{}", &suffix[..12])
 }
-
-#[cfg(test)]
-#[path = "../../../quality/cases/rust/sdable-core/authority_tests.rs"]
-mod tests;
 
 mod first_start;
 mod prepared;

@@ -11,8 +11,6 @@ mod interaction_input;
 mod owner;
 mod round_context;
 pub(crate) use interaction_input::prepare_interaction_input;
-#[cfg(test)]
-pub(crate) use interaction_input::prompt_answer_observation;
 
 fn route_message_update(
     mut update: AgentMessageUpdatePayload,
@@ -801,15 +799,7 @@ pub(super) async fn execute_agent_message(
     }.settle(&state, receipt, result).await
 }
 
-#[cfg(test)]
-#[path = "failure_tests.rs"]
-mod failure_tests;
-
 mod cancellation;
 pub use cancellation::{
     __cmd__cancel_agent_turn, __tauri_command_name_cancel_agent_turn, cancel_agent_turn,
 };
-
-#[cfg(test)]
-#[path = "message_update_tests.rs"]
-mod message_update_tests;

@@ -59,10 +59,6 @@ pub(super) fn owner(
         RecordSelection::Action(expected) if action != Some(expected) => {
             Err("Work object is outside the loaded Action scope".into())
         }
-        #[cfg(any(test, feature = "test-support"))]
-        RecordSelection::Actions if action.is_none() => {
-            Err("Proof requires Change scope, not Action-only scope".into())
-        }
         RecordSelection::Session(_) if action.is_none() => {
             Err("Proof requires Change scope, not Action-only scope".into())
         }

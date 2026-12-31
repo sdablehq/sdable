@@ -2,8 +2,6 @@ pub mod migration;
 use crate::ProjectId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-#[cfg(test)]
-use std::fs;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -385,9 +383,6 @@ fn normalized_title(title: String) -> Result<String, crate::error::ErrorInput> {
     }
     Ok(title)
 }
-
-#[cfg(test)]
-mod tests;
 
 fn principle_rejection(message: impl Into<String>) -> crate::error::ErrorInput {
     crate::error::ErrorInput::source(crate::error::OperationRejection {

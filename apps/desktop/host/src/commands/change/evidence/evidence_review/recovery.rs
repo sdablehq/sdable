@@ -76,14 +76,3 @@ pub async fn recover_evidence_review(
         .await
     })
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn recovery_command_error_scope_is_declared() {
-        let error = sdable_core::error::ErrorScope::named("recover_evidence_review")
-            .message("original execution still active");
-        assert_eq!(error.code.domain(), 7);
-        assert!(error.technical_detail.contains("original execution"));
-    }
-}

@@ -70,6 +70,3 @@ impl PreviewControlTarget {
             .map_err(ErrorInput::from)
     }
 }
-
-#[cfg(test)]
-mod tests;

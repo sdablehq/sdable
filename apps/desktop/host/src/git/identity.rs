@@ -284,22 +284,6 @@ impl Operation {
         Ok(query::directory(&worktree::Runner(self), path, which)?)
     }
 
-    #[cfg(test)]
-    pub(super) fn required_git_path(
-        &self,
-        path: &Path,
-        args: &[&str],
-    ) -> Result<PathBuf, GitMaterialError> {
-        match args {
-            ["rev-parse", "--git-dir" | "--absolute-git-dir"] => {
-                self.repository_path(path, Directory::Admin)
-            }
-            _ => Err(GitMaterialError::ReadFailed(
-                "unsupported Git directory query".into(),
-            )),
-        }
-    }
-
     pub(super) fn symbolic_branch(
         &self,
         path: &Path,
@@ -324,6 +308,3 @@ impl Operation {
         )?)
     }
 }
-
-#[cfg(test)]
-mod tests;

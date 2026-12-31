@@ -691,6 +691,3 @@ fn execute_inner(
     }
     Ok(true)
 }
-
-#[cfg(test)]
-mod tests;

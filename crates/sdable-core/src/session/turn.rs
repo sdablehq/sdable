@@ -496,30 +496,6 @@ impl SessionStore {
             .cloned()
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn reconcile_interrupted_turns_internal(&mut self, finished_at_ms: u64) -> usize {
-        let active_turn_ids = self
-            .turns
-            .values()
-            .filter(|turn| !turn.status.is_terminal())
-            .map(|turn| turn.id.clone())
-            .collect::<Vec<_>>();
-        for turn_id in &active_turn_ids {
-            self.reconcile_turn_after_host_loss_internal(turn_id, finished_at_ms)
-                .expect("active Turn still exists");
-        }
-        active_turn_ids.len()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn reconcile_turn_after_host_loss_internal(
-        &mut self,
-        turn_id: &TurnId,
-        finished_at_ms: u64,
-    ) -> Result<AgentTurn, SessionError> {
-        self.reconcile_turn_after_host_loss_with_error_internal(turn_id, None, finished_at_ms)
-    }
-
     pub(super) fn reconcile_turn_after_host_loss_with_error_internal(
         &mut self,
         turn_id: &TurnId,
