@@ -1,5 +1,55 @@
 # App changelog · 应用更新日志
 
+## [0.3.0](https://github.com/sdablehq/sdable/compare/v0.2.6...v0.3.0) (2026-12-31)
+
+### English
+
+Adds session-centered workspaces, unified Agent connections, local diagnostics and monitoring, plus session and form fixes.
+
+#### New Features
+
+- Honor built-in CLI launch settings, manage account profiles, and unify Rust connection handling, Settings and session recovery. ([c7be14f](https://github.com/sdablehq/sdable/commit/c7be14f73d1cddf1b71d01c8017dd3d23fea0b23)) ([af94132](https://github.com/sdablehq/sdable/commit/af94132843bec9e3876593a04145065b78216a7a))
+- Integrate session workspaces, Agent connections, local diagnostics, local traces, workload monitoring and incident reports for 0.3.0. ([d635298](https://github.com/sdablehq/sdable/commit/d635298eca395382226e1fa4effa562f9352237e)) ([0822bf6](https://github.com/sdablehq/sdable/commit/0822bf650e1cc699d7127b8ab979032b255cde71))
+- Organize the workspace around sessions and unify concept icons. ([6986e11](https://github.com/sdablehq/sdable/commit/6986e11ee7194016e2d485fbb533ad602850885e))
+- Notify Agent of workspace advances and pending Observer reviews. ([f75cf75](https://github.com/sdablehq/sdable/commit/f75cf757176cd3b806a1458c33501007ed39af14))
+
+#### Bug Fixes
+
+- Guard session writers after host loss, settle session resources and keep release ownership across retries. ([eeb944b](https://github.com/sdablehq/sdable/commit/eeb944b826ca246a44fd1ff0a9743c076ecc27bd)) ([d6eeed9](https://github.com/sdablehq/sdable/commit/d6eeed9451c4f4792272443fd955b58cdfe29023))
+- Honor legacy ACP model selection and grouped reasoning options. ([33ecadd](https://github.com/sdablehq/sdable/commit/33ecadd4b5a84bfa64a84f6a8ca82891408371f8))
+- Keep queued inputs bound to their execution settings and receipts, persist prompt delivery evidence and attribute live usage to the right turn. ([17aef6b](https://github.com/sdablehq/sdable/commit/17aef6b7e547c7c902cbfa7271db1a777f4da38b)) ([cc7d96a](https://github.com/sdablehq/sdable/commit/cc7d96a6b1776035c07d5b304f2267d75ca1b097))
+- Preserve submitted Claude credentials during storage. ([b988b2b](https://github.com/sdablehq/sdable/commit/b988b2b94ebca23dad934ba8ede59879ccfbc537))
+- Redact sensitive fields in Agent diagnostics. ([8522158](https://github.com/sdablehq/sdable/commit/85221582790c4d72a1f72b2f586cda8b51dde1cf))
+- Report supported version for incomplete ACP initialization. ([2bb708d](https://github.com/sdablehq/sdable/commit/2bb708d3f775376303da48ec133de346ff26e009))
+- Retain local pagination across native history backfill. ([31c73c6](https://github.com/sdablehq/sdable/commit/31c73c6794b323b2de8ec2a280a2bdd4c4a136f0))
+- Retire stale tool waits and avoid reentrant elicitation cleanup. ([264721f](https://github.com/sdablehq/sdable/commit/264721f937c7b4bd5a5ec8c52fc8a62a7fc5e0a0))
+- Support native form selections and initial values. ([ce7dd6d](https://github.com/sdablehq/sdable/commit/ce7dd6d68207cd0863e44052cbea51d4564199cb))
+- Attach the application task owner to bundle delivery. ([959b7a9](https://github.com/sdablehq/sdable/commit/959b7a988a57efc2c4284730a63a23e2419e920a))
+
+### 简体中文
+
+新增以会话为中心的工作区、统一的 Agent 连接、本地诊断与监控，以及会话和表单修复。
+
+#### 新功能
+
+- 遵循内置 CLI 启动设置、管理账户配置文件，并统一 Rust 连接处理、Settings 和会话恢复。 ([c7be14f](https://github.com/sdablehq/sdable/commit/c7be14f73d1cddf1b71d01c8017dd3d23fea0b23)) ([af94132](https://github.com/sdablehq/sdable/commit/af94132843bec9e3876593a04145065b78216a7a))
+- 为 0.3.0 集成会话工作区、Agent 连接、本地诊断、本地追踪、工作负载监控和事件报告。 ([d635298](https://github.com/sdablehq/sdable/commit/d635298eca395382226e1fa4effa562f9352237e)) ([0822bf6](https://github.com/sdablehq/sdable/commit/0822bf650e1cc699d7127b8ab979032b255cde71))
+- 以会话组织工作区并统一概念图标。 ([6986e11](https://github.com/sdablehq/sdable/commit/6986e11ee7194016e2d485fbb533ad602850885e))
+- 向 Agent 通知工作区进展和待处理的 Observer 审查。 ([f75cf75](https://github.com/sdablehq/sdable/commit/f75cf757176cd3b806a1458c33501007ed39af14))
+
+#### 问题修复
+
+- 在主机丢失后保护会话写入器，结算会话资源并在重试间保留发布所有权。 ([eeb944b](https://github.com/sdablehq/sdable/commit/eeb944b826ca246a44fd1ff0a9743c076ecc27bd)) ([d6eeed9](https://github.com/sdablehq/sdable/commit/d6eeed9451c4f4792272443fd955b58cdfe29023))
+- 遵循旧版 ACP 模型选择和分组推理选项。 ([33ecadd](https://github.com/sdablehq/sdable/commit/33ecadd4b5a84bfa64a84f6a8ca82891408371f8))
+- 使排队输入保持绑定其执行设置和回执，持久化提示交付证据并将实时用量归属到正确轮次。 ([17aef6b](https://github.com/sdablehq/sdable/commit/17aef6b7e547c7c902cbfa7271db1a777f4da38b)) ([cc7d96a](https://github.com/sdablehq/sdable/commit/cc7d96a6b1776035c07d5b304f2267d75ca1b097))
+- 在存储期间保留已提交的 Claude 凭据。 ([b988b2b](https://github.com/sdablehq/sdable/commit/b988b2b94ebca23dad934ba8ede59879ccfbc537))
+- 在 Agent 诊断中脱敏敏感字段。 ([8522158](https://github.com/sdablehq/sdable/commit/85221582790c4d72a1f72b2f586cda8b51dde1cf))
+- 针对未完成的 ACP 初始化报告受支持版本。 ([2bb708d](https://github.com/sdablehq/sdable/commit/2bb708d3f775376303da48ec133de346ff26e009))
+- 在原生历史回填过程中保留本地分页。 ([31c73c6](https://github.com/sdablehq/sdable/commit/31c73c6794b323b2de8ec2a280a2bdd4c4a136f0))
+- 淘汰过期的工具等待并避免重入式征询清理。 ([264721f](https://github.com/sdablehq/sdable/commit/264721f937c7b4bd5a5ec8c52fc8a62a7fc5e0a0))
+- 支持原生表单选择和初始值。 ([ce7dd6d](https://github.com/sdablehq/sdable/commit/ce7dd6d68207cd0863e44052cbea51d4564199cb))
+- 将应用任务所有者附加到捆绑包交付。 ([959b7a9](https://github.com/sdablehq/sdable/commit/959b7a988a57efc2c4284730a63a23e2419e920a))
+
 ## 0.2.6
 
 ### English
