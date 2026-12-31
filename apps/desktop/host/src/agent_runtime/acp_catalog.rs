@@ -1,6 +1,65 @@
 use super::connection_capabilities::{CapabilityFact, CapabilityStatus, ConnectionCapability};
 use super::*;
 use sdable_core::error::ErrorInput;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SessionModels {
+    pub current_model_id: String,
+    pub available_models: Vec<SessionModel>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SessionModel {
+    pub model_id: String,
+    name: String,
+    description: Option<String>,
+}
+
+fn has_model_config(options: &[Value], config_id: &str) -> bool {
+    options
+        .iter()
+        .any(|option| option["id"] == config_id || option["category"] == "model")
+}
+
+// A later config update can withdraw the selector. Never let that revive
+// the model list from before a modern configuration change.
+pub(super) fn discard_superseded_models(current: &mut Value) {
+    if current
+        .get("configOptions")
+        .and_then(Value::as_array)
+        .is_some_and(|options| has_model_config(options, "model"))
+        && let Some(fields) = current.as_object_mut()
+    {
+        fields.remove("models");
+    }
+}
+
+// Never downgrade a failed or ambiguous model config to session/set_model.
+pub(super) fn session_models(
+    current: &Value,
+    config_id: &str,
+) -> Result<Option<SessionModels>, ErrorInput> {
+    if let Some(options) = current.get("configOptions").filter(|v| !v.is_null()) {
+        let options = options
+            .as_array()
+            .ok_or("ACP configOptions must be an array")?;
+        if has_model_config(options, config_id) {
+            return Ok(None);
+        }
+    }
+    current
+        .get("models")
+        .filter(|v| !v.is_null())
+        .map(|models| {
+            SessionModels::deserialize(models).map_err(|error| {
+                ErrorInput::source(error).context("Invalid ACP session model list")
+            })
+        })
+        .transpose()
+}
 
 pub(super) struct CatalogSession {
     request_id: i64,
@@ -206,6 +265,32 @@ impl AcpServer {
                 )));
             }
         };
+        if session.models.is_none()
+            && let Some(legacy) = session_models(&session.configuration, model_config_id)?
+        {
+            if legacy.available_models.is_empty() {
+                return Err("ACP catalog returned no models".into());
+            }
+            return Ok(legacy
+                .available_models
+                .into_iter()
+                .map(|item| {
+                    let active = item.model_id == legacy.current_model_id;
+                    model_option_from_config(
+                        &provider.shared,
+                        &item.model_id,
+                        item.name,
+                        item.description,
+                        active,
+                        if active {
+                            &session.configuration
+                        } else {
+                            &Value::Null
+                        },
+                    )
+                })
+                .collect());
+        }
         let advertised = required_models(session.models, &self.display_name).map_err(|error| {
             self.request_failure(
                 error,
@@ -267,7 +352,7 @@ fn advertised_session_models(
     let ProviderModelSelection::SessionConfig(model_config_id) = selection else {
         return Ok(None);
     };
-    let Some(configs) = open_result.get("configOptions") else {
+    let Some(configs) = open_result.get("configOptions").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
     let malformed = |detail: &str| ErrorInput::message(format!("{display_name} ACP {detail}"));
@@ -343,11 +428,9 @@ pub(super) fn model_option_from_config(
     let reasoning = acp_model_parameter_option(shared, config, AcpModelParameterKind::Reasoning)
         .filter(|option| option.get("type").and_then(Value::as_str) == Some("select"));
     let supported_reasoning_efforts = reasoning
-        .and_then(|option| option.get("options"))
-        .and_then(Value::as_array)
         .into_iter()
-        .flatten()
-        .filter_map(|option| option.get("value").and_then(Value::as_str))
+        .flat_map(acp_contract::select_values)
+        .filter_map(Value::as_str)
         .map(str::to_string)
         .collect::<Vec<_>>();
     let default_reasoning_effort = reasoning

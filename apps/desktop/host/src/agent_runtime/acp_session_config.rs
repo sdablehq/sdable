@@ -4,10 +4,16 @@ use sdable_core::error::{ErrorInput, ErrorScope};
 
 #[derive(Default)]
 pub(super) struct AcpSessionConfigurations {
-    requests: BTreeMap<i64, Option<String>>,
+    requests: BTreeMap<i64, PendingConfiguration>,
+    confirmed_models: BTreeMap<String, String>,
     observed: BTreeMap<String, Value>,
     confirmed: BTreeMap<String, Vec<(String, Value)>>,
     selections: BTreeMap<String, (String, Option<String>, Option<String>)>,
+}
+
+struct PendingConfiguration {
+    session: Option<String>,
+    model: Option<String>,
 }
 
 impl AcpSessionConfigurations {
@@ -18,7 +24,13 @@ impl AcpSessionConfigurations {
         let method = frame.get("method").and_then(Value::as_str);
         if matches!(
             method,
-            Some("session/new" | "session/load" | "session/resume" | "session/set_config_option")
+            Some(
+                "session/new"
+                    | "session/load"
+                    | "session/resume"
+                    | "session/set_config_option"
+                    | "session/set_model"
+            )
         ) {
             let session = frame
                 .pointer("/params/sessionId")
@@ -31,18 +43,27 @@ impl AcpSessionConfigurations {
                     self.confirmed.remove(session);
                 }
             }
-            self.requests.insert(id, session);
+            let model = if method == Some("session/set_model") {
+                frame
+                    .pointer("/params/modelId")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            } else {
+                None
+            };
+            self.requests
+                .insert(id, PendingConfiguration { session, model });
         }
     }
 
     pub(super) fn response(&mut self, id: i64, frame: &Value) {
-        let Some(request_session) = self.requests.remove(&id) else {
+        let Some(pending) = self.requests.remove(&id) else {
             return;
         };
         let Some(result) = frame.get("result") else {
             return;
         };
-        let Some(session) = request_session.or_else(|| {
+        let Some(session) = pending.session.or_else(|| {
             result
                 .get("sessionId")
                 .and_then(Value::as_str)
@@ -59,11 +80,37 @@ impl AcpSessionConfigurations {
             self.confirmed.remove(&session);
             return;
         }
+        if let Some(model) = pending.model {
+            let Some(current) = self.observed.get_mut(&session) else {
+                return;
+            };
+            // session/set_model acknowledges the exact request with an empty
+            // object. An error or a contradictory reply proves no selection.
+            if frame.get("error").is_some()
+                || !result.is_object()
+                || result.get("sessionId").is_some_and(|id| id != &session)
+                || result.get("modelId").is_some_and(|id| id != &model)
+                || result
+                    .get("models")
+                    .is_some_and(|state| state["currentModelId"] != model)
+            {
+                current["models"] = Value::Null;
+                return;
+            }
+            if current["models"].is_object() {
+                current["models"]["currentModelId"] = json!(model);
+            }
+            // A previous model's thought levels do not describe this model.
+            if let Some(options) = current["configOptions"].as_array_mut() {
+                options.retain(|option| option["category"] != "thought_level");
+            }
+        }
         let current = self.observed.entry(session).or_insert_with(|| json!({}));
         if let Some(fields) = result.as_object() {
             for (key, value) in fields {
                 current[key] = value.clone();
             }
+            acp_catalog::discard_superseded_models(current);
         }
     }
 
@@ -94,6 +141,7 @@ impl AcpSessionConfigurations {
                 .pointer("/params/update/configOptions")
                 .cloned()
                 .unwrap_or(Value::Null);
+            acp_catalog::discard_superseded_models(current);
         }
     }
 
@@ -106,10 +154,11 @@ impl AcpSessionConfigurations {
 
     pub(super) fn closed(&mut self, session: &str) {
         self.requests
-            .retain(|_, pending| pending.as_deref() != Some(session));
+            .retain(|_, pending| pending.session.as_deref() != Some(session));
         self.observed.remove(session);
         self.confirmed.remove(session);
         self.selections.remove(session);
+        self.confirmed_models.remove(session);
     }
 
     fn verify(&self, session: &str, expected: &[(String, Value)]) -> Result<(), ErrorInput> {
@@ -138,7 +187,25 @@ impl AcpSessionConfigurations {
             .confirmed
             .get(session)
             .ok_or_else(|| config_error("ACP Turn configuration is not confirmed"))?;
+        if let Some(model) = self.confirmed_models.get(session) {
+            self.verify_model(session, model)?;
+        }
         self.verify(session, expected)
+    }
+
+    fn verify_model(&self, session: &str, model: &str) -> Result<(), ErrorInput> {
+        let current = self
+            .observed
+            .get(session)
+            .ok_or_else(|| config_error("ACP session was closed"))?;
+        if acp_catalog::session_models(current, "model")?
+            .is_none_or(|models| models.current_model_id != model)
+        {
+            return Err(config_error(format!(
+                "ACP session did not confirm model {model}"
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -265,6 +332,7 @@ impl AcpServer {
                     && state.verify_prompt(session_id).is_ok()
             });
             state.confirmed.remove(session_id);
+            state.confirmed_models.remove(session_id);
             (state.current(session_id)?, default_is_confirmed)
         };
         let model_reset_needed = !default_is_confirmed
@@ -324,17 +392,54 @@ impl AcpServer {
             expected.push((native_id, value));
             Ok(response)
         };
+        let mut legacy_selection = None;
         let model_response = if let ProviderModelSelection::SessionConfig(id) =
             provider.shared.model_selection
             && !model.is_empty()
         {
-            apply(
-                AcpSessionConfigCategory::Model,
-                id,
-                json!(model),
-                model_reset_needed,
-                &mut current,
-            )?
+            if let Some(models) = acp_catalog::session_models(&current, id)? {
+                if !models
+                    .available_models
+                    .iter()
+                    .any(|item| item.model_id == model)
+                {
+                    return Err(config_error(format!(
+                        "ACP session did not advertise model {model}"
+                    )));
+                }
+                if models.current_model_id != model {
+                    let (request_id, _) = self.correlated_request(
+                        "session/set_model",
+                        json!({
+                            "sessionId": session_id, "modelId": model
+                        }),
+                    )?;
+                    let observed = self
+                        .configurations
+                        .lock()
+                        .map_err(|_| config_error("ACP configuration lock poisoned"))?;
+                    observed.verify_model(session_id, model).map_err(|error| {
+                        self.request_failure(
+                            error,
+                            "session/set_model",
+                            Some(request_id),
+                            "response",
+                            Some(session_id),
+                        )
+                    })?;
+                    current = observed.current(session_id)?;
+                }
+                legacy_selection = Some(model.to_owned());
+                None
+            } else {
+                apply(
+                    AcpSessionConfigCategory::Model,
+                    id,
+                    json!(model),
+                    model_reset_needed,
+                    &mut current,
+                )?
+            }
         } else {
             None
         };
@@ -345,6 +450,12 @@ impl AcpServer {
                 basis,
                 AcpModelParameterKind::Reasoning,
             ) {
+                Some(_)
+                    if provider.shared.model_parameters_from_session
+                        && reasoning_effort.is_none_or(str::is_empty) =>
+                {
+                    None
+                }
                 Some(option) => {
                     let config_id = option
                         .get("id")
@@ -435,6 +546,10 @@ impl AcpServer {
             .lock()
             .map_err(|_| config_error("ACP configuration lock poisoned"))?;
         state.verify(session_id, &expected)?;
+        if let Some(model) = legacy_selection {
+            state.verify_model(session_id, &model)?;
+            state.confirmed_models.insert(session_id.to_owned(), model);
+        }
         state.confirmed.insert(session_id.to_owned(), expected);
         state.selections.insert(session_id.to_owned(), selection);
         Ok(())

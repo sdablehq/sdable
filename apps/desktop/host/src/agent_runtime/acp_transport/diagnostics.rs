@@ -35,7 +35,7 @@ impl AcpServer {
         let rpc_error = input
             .find_source::<agents::RpcResponseError>()
             .map(|error| error.error.clone());
-        let scope = if method == "session/set_config_option" {
+        let scope = if matches!(method, "session/set_config_option" | "session/set_model") {
             ErrorScope::named("agentSessionConfigFailed")
         } else {
             ErrorScope::named("agentTurnFailed")

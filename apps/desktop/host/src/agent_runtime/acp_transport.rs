@@ -122,6 +122,7 @@ impl AcpServer {
                     | "session/load"
                     | "session/resume"
                     | "session/set_config_option"
+                    | "session/set_model"
                     | "session/set_mode"
             )
         );
