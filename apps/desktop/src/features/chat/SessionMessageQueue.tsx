@@ -16,13 +16,19 @@ import "./SessionMessageQueue.scss";
 
 import { emptyQueueRead, isUnfinishedQueueMessage, refreshSessionQueue, retainSessionQueue, sessionQueueIsObserved, type QueueRow } from "../../state/project/sessionQueue";
 
-import { isQueueInputFailure, queueDiagnosticLabel, type QueueTranscript } from "./useQueueTranscript";
+import { isQueueInputFailure, promptDeliveryLabel, queueDiagnosticLabel, type QueueTranscript } from "./useQueueTranscript";
 
-export function SessionMessageFailure({ error, locale }: { error: unknown; locale: Locale }) {
+export function SessionMessageFailure({ error, locale, delivery }: {
+  error: unknown; locale: Locale; delivery?: QueuedSessionMessage["promptDelivery"];
+}) {
+  const receipt = promptDeliveryLabel(delivery, locale);
   const label = locale === "zh-CN" ? "消息失败，查看详情" : "Message failed, view details";
   return <details className="session-message-queue__failure">
     <summary aria-label={label} title={label}><WarningIcon size={18} aria-hidden="true" /></summary>
-    <div className="session-message-queue__failure-detail"><ErrorProjection error={error ?? (locale === "zh-CN" ? "消息失败，未提供诊断" : "Message failed; no diagnostic supplied")} locale={locale} compact /></div>
+    <div className="session-message-queue__failure-detail">
+      {receipt && <div>{receipt}</div>}
+      <ErrorProjection error={error ?? (locale === "zh-CN" ? "消息失败，未提供诊断" : "Message failed; no diagnostic supplied")} locale={locale} compact />
+    </div>
   </details>;
 }
 

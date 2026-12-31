@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import { useProjectScope } from "../../state/project/useProjectStore";
 import { emptyQueueFeedback, emptyQueueRead, ordinaryInputPrecedence, projectSessionQueue, queueBodies, type QueueDisplayState, type QueueFeedback, type QueueRow } from "../../state/project/sessionQueue";
 import type { AgentTurn, SessionEvent } from "../../types/session";
-import type { SessionMessageQueue } from "../../lib/desktop";
+import type { QueuedSessionMessage, SessionMessageQueue } from "../../lib/desktop";
 import { locales, type Locale } from "../../i18n/locales";
 import { updateDisplayArray } from "../projects/history/persistentDisplayArray";
 import { retainPresentationEventChanges } from "../projects/chatEventProjection";
@@ -70,6 +70,18 @@ export function isQueueInputFailure(state: QueueDisplayState | undefined): boole
   return state === "rejected" || state === "failed";
 }
 
+export function promptDeliveryLabel(delivery: QueuedSessionMessage["promptDelivery"], locale: Locale) {
+  const zh = locale === "zh-CN";
+  switch (delivery) {
+    case "notSent": return zh ? "消息未发出" : "Message not sent";
+    case "admitted": return zh ? "消息已写入传输通道，等待接收确认" : "Message sent, awaiting confirmation";
+    case "accepted": return zh ? "Agent 已接收消息" : "Agent received the message";
+    case "rejected": return zh ? "Agent 已拒收消息" : "Agent rejected the message";
+    case "unknown": return zh ? "无法确认消息是否送达" : "Message delivery unknown";
+    default: return undefined;
+  }
+}
+
 export function queueDiagnosticLabel(row: QueueRow, retryTurnId: string | null | undefined, locale: Locale): string | undefined {
   if (row.state === "pending" && retryTurnId === row.turnId) {
     return locale === "zh-CN" ? "准备失败，正在重试" : "Preparation failed, retrying";
@@ -81,7 +93,12 @@ export function queueDiagnosticLabel(row: QueueRow, retryTurnId: string | null |
     interrupted: ["已中断", "Interrupted"],
     executionUnknown: ["执行结果待确认", "Execution unconfirmed"],
   };
-  return labels[row.state]?.[locale === "zh-CN" ? 0 : 1];
+  const label = labels[row.state]?.[locale === "zh-CN" ? 0 : 1];
+  if (row.state === "interrupted" || row.state === "executionUnknown") {
+    const receipt = promptDeliveryLabel(row.message?.promptDelivery, locale);
+    if (receipt && label) return `${receipt} · ${label}`;
+  }
+  return label;
 }
 
 export function projectQueueTranscript(feedback: QueueFeedback, queue: SessionMessageQueue, stored: SessionEvent[], locale: Locale, turns: readonly AgentTurn[], continuationIds: ReadonlySet<string> = new Set(), rowProjection = queueRows(projectSessionQueue(queue, feedback, stored, turns))): QueueTranscript {
