@@ -1,5 +1,41 @@
 # App changelog · 应用更新日志
 
+## 0.2.6
+
+### English
+
+#### Important Notes
+
+- **Project data.** Back up your projects and local Sdable data before opening them in this version. Older versions cannot open an upgraded project database directly.
+- **Git extensions.** Authorized writes can now run hooks, filters and signing tools configured in your repository. Review those settings before working with a project you do not trust.
+
+#### New Features
+
+- **Ideas.** Capture a thought in the conversation sidebar or let the current Agent record it. Group ideas by topic, follow related points and jump back to the original message. Browse ideas across conversations in the same project.
+- **Independent observation.** Optionally assign Observe to an Agent connection in Settings. During discussions and drafting, the selected connection receives conversation text and relevant ideas for extraction. Model usage may incur charges.
+
+#### Improvements
+
+- **Session replies.** Answering a question in a blocker or submitting a form now resumes the source conversation automatically. If resuming fails, retry without answering again.
+- **Git compatibility.** Fixed project operations that stopped with error 90903 when using a custom hooks directory or included configuration. Worktrees, commits and Git LFS now follow more of your existing Git settings.
+
+### 简体中文
+
+#### 重要提醒
+
+- **项目数据。** 首次打开项目会升级数据库。请先备份项目和 Sdable 本地数据，旧版无法直接打开升级后的项目库。
+- **Git 扩展。** 已授权的写入操作现在可能运行仓库配置的钩子、过滤器和签名程序。处理不熟悉的项目时，请先检查这些配置。
+
+#### 新功能
+
+- **想法。** 在会话侧栏随手记下想法，也可以由当前 Agent 记录。按讨论方向整理、展开查看相关想法，或跳回当时的消息。在探索页还能跨会话浏览项目里的想法。
+- **独立观察。** 可在设置中为 Observe 选择 Agent 连接。开启后，讨论和草拟会话的对话正文及相关想法会交给该连接提炼，可能产生模型调用费用。
+
+#### 体验优化
+
+- **会话接续。** 在阻塞卡中回答问题或提交表单后，来源会话会自动继续。接续失败时可以直接重试，无需重新作答。
+- **Git 兼容性。** 修复自定义钩子目录、引用其他 Git 配置文件等情况下项目操作因 90903 中断的问题。工作树、提交与 Git LFS 更好地沿用项目现有配置。
+
 ## 0.2.5
 
 ### English
