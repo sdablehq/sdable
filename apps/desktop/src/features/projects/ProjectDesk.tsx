@@ -51,6 +51,7 @@ type ProjectDeskProps = {
   onExplore?: (() => void) | undefined;
   exploring?: boolean;
   inSpace?: boolean;
+  resources?: ReactNode;
   onOpenSettings: () => void;
   activeSessionSpace: SessionSpace;
   onOpenBehavior: (panel: "specs" | "principles") => void;
@@ -97,7 +98,7 @@ export function ProjectDesk({
   sessionDropChangeId,
   onCreateChange,
   work, onResume, newConversation, exploring, inSpace,
-  onOpenSettings,
+  resources, onOpenSettings,
   activeSessionSpace,
   onOpenBehavior,
   onOpenChangeList,
@@ -299,7 +300,7 @@ export function ProjectDesk({
     <section data-desk="true" data-desk-locale={locale} data-folded={sidebar.folded} className={`board-shell board-shell--${activeSessionSpace}`} data-space-focus={inSpace} data-board={boardVisible} aria-label={project.name}>
       <WorkspacePanels projectId={project.id} focused={!!inSpace}>
         <ProjectNavigation {...{project:project.id,projectName:project.name,locale,t,work,area:activeSessionSpace,exploring:!!exploring,
-          projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,
+          resources,projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,
           openChangeList:onOpenChangeList,resume:onResume,sidebar
         }}/>
         <div className="board-workspace-surface" data-sessions={drawer || undefined} {...surface}>

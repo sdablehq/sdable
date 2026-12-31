@@ -2,6 +2,7 @@ use super::workspace_resolution::verified_attempt_workspace_async;
 use super::*;
 use sdable_core::error::ErrorInput;
 use std::sync::Arc;
+pub(crate) mod resources;
 mod supervisor;
 pub(super) use supervisor::start_supervisor;
 

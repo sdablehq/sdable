@@ -81,6 +81,10 @@ mod preview_integration;
 mod preview_provider;
 mod preview_startup;
 mod runtime_log;
+
+pub fn run_diagnostic_summary() -> Option<i32> {
+    runtime_log::operation_trace::offline()
+}
 mod service_bundle;
 mod workspace_metrics;
 mod workspace_tilt;

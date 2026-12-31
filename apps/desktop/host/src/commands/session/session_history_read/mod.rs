@@ -122,16 +122,17 @@ pub async fn list_agent_events(
                 let controller = Arc::clone(&controller);
                 let sid = sid.clone();
                 let cursor = cursor.clone();
-                tauri::async_runtime::spawn_blocking(move || {
+                let worker = crate::runtime_log::operation_trace::blocking(move || {
                     controller.history_read_required(&sid, cursor.as_deref(), retry)
-                })
-                .await
-                .map_err(|error| {
-                    ErrorInput::from(crate::response::unwind::tauri_join_failure(
-                        "list_agent_events",
-                        error,
-                    ))
-                })??
+                });
+                tauri::async_runtime::spawn_blocking(worker)
+                    .await
+                    .map_err(|error| {
+                        ErrorInput::from(crate::response::unwind::tauri_join_failure(
+                            "list_agent_events",
+                            error,
+                        ))
+                    })??
             };
             if !required {
                 return super::session_history_projection::page(
@@ -152,7 +153,7 @@ pub async fn list_agent_events(
                 let failure_session = sid.clone();
                 let failure_provider = provider_id.clone();
                 let failure_workspace = workspace.clone();
-                tauri::async_runtime::spawn_blocking(move || {
+                let worker = crate::runtime_log::operation_trace::blocking(move || {
                     if failure_controller.begin_history_load(
                         &failure_session,
                         &failure_provider,
@@ -163,14 +164,15 @@ pub async fn list_agent_events(
                             .fail(error, true)?;
                     }
                     Ok::<(), ErrorInput>(())
-                })
-                .await
-                .map_err(|error| {
-                    ErrorInput::from(crate::response::unwind::tauri_join_failure(
-                        "list_agent_events",
-                        error,
-                    ))
-                })??;
+                });
+                tauri::async_runtime::spawn_blocking(worker)
+                    .await
+                    .map_err(|error| {
+                        ErrorInput::from(crate::response::unwind::tauri_join_failure(
+                            "list_agent_events",
+                            error,
+                        ))
+                    })??;
             } else {
                 let adapter = session.adapter.clone();
                 let sid = session_id.as_str().to_owned();
@@ -184,7 +186,7 @@ pub async fn list_agent_events(
                     let model = model.clone();
                     let cursor = cursor.clone();
                     let limit = limit.unwrap_or(50);
-                    tauri::async_runtime::spawn_blocking(move || {
+                    let worker = crate::runtime_log::operation_trace::blocking(move || {
                         let mode = match controller.agent_history_read_mode(&adapter, &sid, &model)
                         {
                             Ok(mode) => mode,
@@ -221,19 +223,20 @@ pub async fn list_agent_events(
                                 .then(|| HistoryReadLease::replay(controller.clone(), sid.clone())),
                         };
                         Ok::<_, ErrorInput>(lease.map(|lease| (lease, mode)))
-                    })
-                    .await
-                    .map_err(|error| {
-                        ErrorInput::from(crate::response::unwind::tauri_join_failure(
-                            "list_agent_events",
-                            error,
-                        ))
-                    })??
+                    });
+                    tauri::async_runtime::spawn_blocking(worker)
+                        .await
+                        .map_err(|error| {
+                            ErrorInput::from(crate::response::unwind::tauri_join_failure(
+                                "list_agent_events",
+                                error,
+                            ))
+                        })??
                 };
                 if let Some((mut worker_lease, mode)) = admitted {
                     let projector_session = session_id.clone();
                     let git = Arc::clone(&state.git);
-                    tauri::async_runtime::spawn_blocking(move || {
+                    let worker = crate::runtime_log::operation_trace::blocking(move || {
                         let result = match (mode, worker_lease.page.clone()) {
                             (agent_runtime::AgentHistoryReadMode::Paginated, Some(request)) => {
                                 worker_lease
@@ -317,14 +320,15 @@ pub async fn list_agent_events(
                         }
                         worker_lease.disarm();
                         Ok::<(), ErrorInput>(())
-                    })
-                    .await
-                    .map_err(|error| {
-                        ErrorInput::from(crate::response::unwind::tauri_join_failure(
-                            "list_agent_events",
-                            error,
-                        ))
-                    })??;
+                    });
+                    tauri::async_runtime::spawn_blocking(worker)
+                        .await
+                        .map_err(|error| {
+                            ErrorInput::from(crate::response::unwind::tauri_join_failure(
+                                "list_agent_events",
+                                error,
+                            ))
+                        })??;
                 }
             }
         }

@@ -2,6 +2,7 @@
 use super::{AppError, AppResponse, unwind};
 use crate::control_plane::exit::ExitCoordinator;
 use crate::control_plane::task_supervisor::{self, TaskLifetime, TaskOutcome};
+use crate::runtime_log::operation_trace::Operation;
 use std::{
     cell::RefCell,
     future::Future,
@@ -25,6 +26,7 @@ pub(crate) struct Invoke<R: Runtime = tauri::Wry> {
 
 #[derive(Default)]
 struct RequestContext {
+    trace: Option<Arc<Operation>>,
     primary: Mutex<Option<AppError>>,
     transferred: AtomicBool,
     consumed: AtomicBool,
@@ -55,6 +57,10 @@ fn current_context() -> Option<Arc<RequestContext>> {
         .or_else(|| SYNC_CONTEXT.with(|slot| slot.borrow().clone()))
 }
 
+pub(crate) fn operation() -> Option<Arc<Operation>> {
+    current_context()?.trace.clone()
+}
+
 pub(crate) fn remember_failure(error: &AppError) {
     if let Some(context) = current_context()
         && let Ok(mut primary) = context.primary.lock()
@@ -75,8 +81,20 @@ pub(crate) fn invoke<R: Runtime>(
     handler: impl FnOnce(Invoke<R>) -> bool + UnwindSafe,
 ) -> bool {
     let operation = invoke.message.command().to_owned();
+    let _duration = crate::runtime_log::host_diagnostics::crashes::activity("action", &operation);
     let app = invoke.message.webview().app_handle().clone();
-    let context = Arc::new(RequestContext::default());
+    let context = Arc::new(RequestContext {
+        trace: Operation::begin(
+            &operation,
+            invoke
+                .message
+                .headers()
+                .get("x-sdable-request")
+                .and_then(|v| v.to_str().ok()),
+            invoke.message.webview().label() == "main",
+        ),
+        ..RequestContext::default()
+    });
     let resolver = Resolver {
         inner: invoke.resolver,
         app,
@@ -146,6 +164,9 @@ impl<R: Runtime> Resolver<R> {
                 | "get_app_exit_request"
                 | "get_startup_diagnostics"
                 | "read_host_diagnostics"
+                | "read_operation_trace"
+                | "record_page_trace"
+                | "reveal_operation_trace"
                 | "get_startup_preparation"
         ) {
             TaskLifetime::Shutdown
@@ -163,8 +184,19 @@ impl<R: Runtime> Resolver<R> {
                 | "stop_project_execution"
                 | "retry_preview_bundle_cleanup"
         );
+        let command = self.operation.clone();
+        // Keep the command future out of the nested observation and supervision frames.
+        let work = Box::pin(work);
         let work = ASYNC_CONTEXT.scope(Arc::clone(&context), async move {
-            let result = work.await;
+            if let Some(trace) = &context.trace {
+                trace.dispatch();
+            }
+            let result =
+                crate::runtime_log::host_diagnostics::crashes::observed("action", &command, work)
+                    .await;
+            if let Some(trace) = &context.trace {
+                trace.executed();
+            }
             TaskOutcome::with_primary(result, context.failure())
         });
         let settle = move |outcome| async move {
@@ -222,6 +254,24 @@ impl<R: Runtime> Resolver<R> {
             return;
         }
         let emergency = self.clone();
+        // Only the outer envelope can indicate a command failure. A successful
+        // history projection may itself serialize an earlier CommandError.
+        let (outcome, fault) = if self.context.trace.is_some() {
+            match &value {
+                Err(error) => classify_reply(&error.0, true),
+                Ok(InvokeResponseBody::Json(body))
+                    if self.context.failure().is_some()
+                        || body.len() <= 1024 && body.contains("\"kind\"") =>
+                {
+                    serde_json::from_str(body)
+                        .map(|value| classify_reply(&value, false))
+                        .unwrap_or(("returned", None))
+                }
+                _ => ("returned", None),
+            }
+        } else {
+            ("returned", None)
+        };
         if let Err(mut failure) = unwind::sync(
             "nativeReplyDelivery",
             std::panic::AssertUnwindSafe(|| {
@@ -233,7 +283,12 @@ impl<R: Runtime> Resolver<R> {
                 context.insert("command".into(), emergency.operation.into());
                 context.insert("replyDelivery".into(), "unconfirmed".into());
             }
+            if let Some(trace) = &emergency.context.trace {
+                trace.finish("unconfirmed", Some(&failure));
+            }
             task_supervisor::report(&emergency.app, failure);
+        } else if let Some(trace) = &emergency.context.trace {
+            trace.reply(outcome, fault);
         }
     }
 
@@ -249,6 +304,34 @@ impl<R: Runtime> Resolver<R> {
         let response = minimal_failure(&failure);
         self.respond_serialized(Err(InvokeError(serde_json::json!(response))));
     }
+}
+
+fn classify_reply(
+    value: &serde_json::Value,
+    rejected: bool,
+) -> (
+    &'static str,
+    Option<crate::runtime_log::operation_trace::Fault>,
+) {
+    if matches!(
+        value["kind"].as_str(),
+        Some("notAdmitted" | "gitMaterialChanged")
+    ) && value.get("code").is_none()
+    {
+        return ("refused", None);
+    }
+    if let Some(code) = value["code"].as_u64().filter(|code| *code != 0)
+        && value["message"].is_string()
+        && let Some(data) = value.get("data")
+    {
+        return (
+            "failed",
+            Some(crate::runtime_log::operation_trace::Fault::from_data(
+                code, data, &mut 12,
+            )),
+        );
+    }
+    (if rejected { "failed" } else { "returned" }, None)
 }
 
 fn serialize_response<T: IpcResponse>(value: T) -> Result<InvokeResponseBody, InvokeError> {

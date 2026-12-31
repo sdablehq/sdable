@@ -242,6 +242,9 @@ pub fn command_allowed(initialized: bool, command: &str) -> bool {
             command,
             "get_startup_diagnostics"
                 | "read_host_diagnostics"
+                | "read_operation_trace"
+                | "record_page_trace"
+                | "reveal_operation_trace"
                 | "inspect_storage_status"
                 | "inspect_runtime_storage"
                 | "get_startup_preparation"

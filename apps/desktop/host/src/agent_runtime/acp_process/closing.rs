@@ -264,11 +264,18 @@ impl AcpProcess {
                             false
                         }
                     };
-                    if !status.success()
-                        && !forced_exit
-                        && !(self.close_notified.load(Ordering::Acquire)
-                            && self.provider.expected_connection_close(status))
-                    {
+                    let expected = forced_exit
+                        || (!status.success()
+                            && self.close_notified.load(Ordering::Acquire)
+                            && self.provider.expected_connection_close(status));
+                    crate::runtime_log::host_diagnostics::crashes::child(
+                        "agent",
+                        &self.instance_id,
+                        self.pid,
+                        status,
+                        expected,
+                    );
+                    if !status.success() && !expected {
                         return Err(sdable_core::error::ErrorInput::message(format!(
                             "{} ACP connection exited abnormally ({status}); direct Child was reaped, remaining responsibilities retained",
                             self.label
@@ -325,6 +332,12 @@ impl AcpProcess {
             .as_mut()
             .map_err(|reason| ErrorInput::from(reason.clone()))?
             .observe()
+            .inspect_err(|_| {
+                crate::runtime_log::host_diagnostics::crashes::agent_gap(
+                    &self.instance_id,
+                    self.pid,
+                );
+            })
     }
     pub(super) fn observe_until(&self, deadline: Instant) -> Result<(), ErrorInput> {
         loop {

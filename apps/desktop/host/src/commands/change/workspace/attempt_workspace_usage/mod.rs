@@ -6,10 +6,11 @@ const SCOPE: ErrorScope = ErrorScope::named("inspect_attempt_workspace_usage");
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct WorkspaceUsage {
+pub struct WorkspaceReport {
     pub workspace_path: PathBuf,
     pub bytes: u64,
     pub files: u64,
+    pub largest: Vec<(String, u64)>,
 }
 
 #[tauri::command(root = "crate")]
@@ -21,7 +22,7 @@ pub async fn inspect_attempt_workspace_usage(
     app: tauri::AppHandle,
     project_id: String,
     attempt_id: String,
-) -> Result<Option<WorkspaceUsage>, crate::response::CommandError> {
+) -> Result<Option<WorkspaceReport>, crate::response::CommandError> {
     crate::command_error_scope!("inspect_attempt_workspace_usage", async {
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<RegistryState>();
@@ -52,15 +53,41 @@ pub async fn inspect_attempt_workspace_usage(
     })
 }
 
-fn inspect(workspace: &Path) -> Result<WorkspaceUsage, ScopedError> {
+struct WorkspaceUsage {
+    workspace_path: PathBuf,
+    bytes: u64,
+    files: u64,
+}
+
+fn inspect(workspace: &Path) -> Result<WorkspaceReport, ScopedError> {
+    let mut largest = Vec::new();
     let mut usage = WorkspaceUsage {
         workspace_path: workspace.into(),
         bytes: 0,
         files: 0,
     };
     let entries = std::fs::read_dir(workspace).map_err(|error| SCOPE.source(error))?;
-    measure_entries(entries, &mut usage).map_err(|error| SCOPE.source(error))?;
-    Ok(usage)
+    for entry in entries {
+        let Some(entry) = present(entry).map_err(|error| SCOPE.source(error))? else {
+            continue;
+        };
+        let prior = usage.bytes;
+        measure_entry(&entry.path(), &mut usage).map_err(|error| SCOPE.source(error))?;
+        if usage.bytes > prior {
+            largest.push((
+                entry.file_name().to_string_lossy().into_owned(),
+                usage.bytes - prior,
+            ));
+            largest.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+            largest.truncate(8);
+        }
+    }
+    Ok(WorkspaceReport {
+        workspace_path: usage.workspace_path,
+        bytes: usage.bytes,
+        files: usage.files,
+        largest,
+    })
 }
 
 fn measure_entries(entries: std::fs::ReadDir, usage: &mut WorkspaceUsage) -> io::Result<()> {

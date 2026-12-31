@@ -69,8 +69,7 @@ pub(super) fn stop_resource_mode_blocking(
                     session.tilt_binary.clone(),
                     session.directory.clone(),
                     session
-                        .child
-                        .try_wait()
+                        .observe_exit(false)
                         .map_err(ErrorInput::from)?
                         .is_some(),
                 ))
@@ -161,8 +160,7 @@ fn close_child_until(
     deadline: Instant,
 ) -> Result<bool, ErrorInput> {
     let leader_running = session
-        .child
-        .try_wait()
+        .observe_exit(false)
         .map_err(ErrorInput::from)?
         .is_none();
     #[cfg(unix)]
@@ -195,8 +193,7 @@ fn close_child_until(
         }
     }
     while session
-        .child
-        .try_wait()
+        .observe_exit(true)
         .map_err(ErrorInput::from)?
         .is_none()
     {

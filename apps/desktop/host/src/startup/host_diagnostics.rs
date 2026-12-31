@@ -26,7 +26,8 @@ pub(crate) fn install_host_diagnostics<R: tauri::Runtime>(app: &tauri::AppHandle
             hash.update(&buffer[..count]);
         }
         let build = format!("{} sha256:{:x}", env!("CARGO_PKG_VERSION"), hash.finalize());
-        crate::runtime_log::host_diagnostics::install(root.join("diagnostics"), &build)
+        crate::runtime_log::host_diagnostics::install(root.join("diagnostics"), &build)?;
+        crate::runtime_log::host_diagnostics::crashes::install(app).map_err(ErrorInput::source)
     })();
     if let Err(error) = result {
         crate::control_plane::task_supervisor::report(

@@ -1,0 +1,74 @@
+@use "../../styles/mixins";
+
+.more {
+  @include mixins.focus-ring;
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  &:hover, &[data-popup-open] { background: color-mix(in srgb, currentColor 16%, transparent); }
+}
+.positioner { z-index: var(--z-dialog); }
+.menu {
+  @include mixins.overlay-surface;
+  min-width: 140px;
+  padding: var(--space-1);
+  font-size: var(--font-size-label);
+  [role="menuitem"] {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    outline: none;
+    &[data-highlighted] { background: var(--color-hover); }
+  }
+}
+.card.card { width: min(500px, 100%); }
+.footer { display: flex; justify-content: flex-end; }
+.body {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+
+  > * { min-width: 0; }
+  p { margin: 0; color: var(--color-text-muted); }
+  summary { cursor: pointer; }
+  textarea, select {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--space-2);
+    border: var(--stroke-default) solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-widget);
+    color: inherit;
+    font: inherit;
+  }
+  textarea, select { margin-top: var(--space-2); }
+  textarea { resize: vertical; }
+  p { line-height: 1.55; font-size: var(--font-size-label); }
+  pre {
+    max-height: 26vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    user-select: text;
+    font: var(--font-size-caption)/1.5 var(--font-family-mono);
+  }
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: var(--font-size-label);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  &:empty { display: none; }
+}

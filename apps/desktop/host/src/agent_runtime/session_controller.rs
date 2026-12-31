@@ -336,6 +336,24 @@ impl Default for SessionController {
 }
 
 impl SessionController {
+    pub(crate) fn resource_roots(
+        &self,
+    ) -> Result<Vec<(String, Option<(String, String)>, u32, Option<i64>)>, ErrorInput> {
+        let roots = self.runtime.owners.observation_roots()?;
+        let owners = self.owners.lock();
+        Ok(roots
+            .into_iter()
+            .map(|(generation, session, pid, start)| {
+                let bound = session.and_then(|id| {
+                    owners
+                        .session_project(&SessionId::from(id.clone()))
+                        .map(|p| (p.as_str().to_owned(), id))
+                });
+                (generation, bound, pid, start)
+            })
+            .collect())
+    }
+
     fn mutate_turn_continuation<F>(
         &self,
         project: &ProjectId,

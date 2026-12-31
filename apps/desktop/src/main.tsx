@@ -1,3 +1,4 @@
+import { installPageTrace, loadWorkspace } from "./lib/operationTrace";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { installScenarioStubIfRequested } from "./lib/scenarioPreview";
@@ -23,7 +24,9 @@ if ("__TAURI_INTERNALS__" in window && window.__TAURI_INTERNALS__ && getCurrentW
     </StrictMode>,
   );
 } else {
-  const { default: App } = await import("./App");
+  const stopTrace = installPageTrace();
+  if (import.meta.hot && stopTrace) import.meta.hot.dispose(stopTrace);
+  const { default: App } = await loadWorkspace(() => import("./App"), errorLocale() === "zh-CN");
   if (import.meta.env.DEV || import.meta.env.VITE_SDABLE_TEST_AUTOMATION === "1") {
     await import("@wdio/tauri-plugin");
     installScenarioStubIfRequested();

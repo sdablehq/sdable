@@ -1,3 +1,4 @@
+pub(crate) mod machine;
 use crate::resource_owner::{ProcessIdentity, ProcessMember, ResourceObservations};
 use sdable_core::error::{ErrorInput, ErrorScope};
 use sdable_core::session_context::OutputLocale;
@@ -13,7 +14,7 @@ use std::{
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProcessMetric {
-    pid: u32,
+    pub(crate) pid: u32,
     name: String,
     cpu_cores: f64,
     rss_bytes: u64,

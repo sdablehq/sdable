@@ -1,9 +1,40 @@
 pub(crate) mod agent_timing;
+pub(crate) mod operation_trace;
 pub(crate) mod host_diagnostics;
 pub(crate) mod storage_timing;
 
 use std::{fs, path::Path};
 mod drain;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+static READ: Meter = Meter::new();
+static WRITE: Meter = Meter::new();
+struct Meter {
+    calls: AtomicU64,
+    bytes: AtomicU64,
+    micros: AtomicU64,
+}
+impl Meter {
+    const fn new() -> Self {
+        Self {
+            calls: AtomicU64::new(0),
+            bytes: AtomicU64::new(0),
+            micros: AtomicU64::new(0),
+        }
+    }
+    fn observe(&self, count: usize, start: std::time::Instant) {
+        self.calls.fetch_add(1, Relaxed);
+        self.bytes.fetch_add(count as u64, Relaxed);
+        self.micros
+            .fetch_add(start.elapsed().as_micros() as u64, Relaxed);
+    }
+    fn value(&self) -> serde_json::Value {
+        serde_json::json!({"count":self.calls.load(Relaxed),"bytes":self.bytes.load(Relaxed),"micros":self.micros.load(Relaxed)})
+    }
+}
+pub(crate) fn observed_bytes() -> serde_json::Value {
+    serde_json::json!({"read":READ.value(),"write":WRITE.value()})
+}
 pub(crate) use drain::Drain;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -119,7 +150,9 @@ fn read_batch<E>(
     };
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = vec![0; (size - start).min(LIMIT) as usize];
+    let started = std::time::Instant::now();
     let count = file.read(&mut bytes)?;
+    READ.observe(count, started);
     bytes.truncate(count);
     if let Err(error) = std::str::from_utf8(&bytes) {
         if error.error_len().is_none() {
@@ -128,7 +161,8 @@ fn read_batch<E>(
     }
     // The diagnostic display filters whole records. Leave a partial final
     // record for the next page instead of splitting it across two cursors.
-    if source == "hostDiagnostics" && start + (bytes.len() as u64) < size
+    if source == "hostDiagnostics"
+        && start + (bytes.len() as u64) < size
         && let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n')
     {
         bytes.truncate(end + 1);

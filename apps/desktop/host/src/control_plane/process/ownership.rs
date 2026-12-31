@@ -41,6 +41,7 @@ struct Registration {
     close_signals: AtomicU32,
     reaped: AtomicBool,
     group_killed: AtomicBool,
+    owner_kill: AtomicBool,
     retired: AtomicBool,
     failure: Mutex<Option<ErrorInput>>,
     retirement: parking_lot::Mutex<Option<RetiredChild>>,
@@ -52,6 +53,31 @@ struct RetiredChild {
     readers: Vec<ProcessReader>,
 }
 impl Registration {
+    fn observed(&self, status: Option<ExitStatus>) {
+        if let Some(exit) = status
+            && !self.reaped.swap(true, Ordering::AcqRel)
+        {
+            use std::os::unix::process::ExitStatusExt;
+            let sent = self.close_signals.load(Ordering::Acquire);
+            let expected = match exit.signal() {
+                Some(libc::SIGTERM) => sent & 1 != 0,
+                Some(libc::SIGKILL) => sent & 2 != 0 || self.owner_kill.load(Ordering::Acquire),
+                _ => false,
+            };
+            let source = match self.kind {
+                Kind::Finite => "command",
+                Kind::Protocol => "protocol",
+                Kind::Cleanup => "cleanup",
+            };
+            crate::runtime_log::host_diagnostics::crashes::child(
+                source,
+                &self.identity.to_string(),
+                self.pid,
+                exit,
+                expected,
+            );
+        }
+    }
     fn executor_owned(&self) -> bool {
         self.kind != Kind::Protocol || self.retired.load(Ordering::Acquire)
     }
@@ -88,6 +114,7 @@ impl ProcessActivityGuard {
             close_signals: AtomicU32::new(0),
             reaped: AtomicBool::new(false),
             group_killed: AtomicBool::new(false),
+            owner_kill: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             failure: Mutex::new(None),
             retirement: parking_lot::Mutex::new(None),
@@ -138,9 +165,7 @@ impl ProcessActivityGuard {
             .lock()
             .map_err(|_| "process ownership lock poisoned")?;
         let status = child.try_wait().map_err(ErrorInput::from)?;
-        if status.is_some() {
-            self.0.reaped.store(true, Ordering::Release);
-        }
+        self.0.observed(status);
         Ok(status)
     }
     pub(super) fn try_wait_async(
@@ -151,9 +176,7 @@ impl ProcessActivityGuard {
             .lock()
             .map_err(|_| "process ownership lock poisoned")?;
         let status = child.try_wait().map_err(ErrorInput::from)?;
-        if status.is_some() {
-            self.0.reaped.store(true, Ordering::Release);
-        }
+        self.0.observed(status);
         Ok(status)
     }
     pub(super) fn implicit_cleanup(&self) -> Result<(), ErrorInput> {
@@ -164,6 +187,7 @@ impl ProcessActivityGuard {
             && (!self.is_closing() || self.0.forced.load(Ordering::Acquire))
         {
             self.kill_group_before_reap()?;
+            self.0.owner_kill.store(true, Ordering::Release);
         }
         Ok(())
     }
@@ -209,9 +233,7 @@ impl ProcessActivityGuard {
             return Err("Non-reaping process observation is unavailable on this platform".into());
         }
         let status = child.try_wait().map_err(ErrorInput::from)?;
-        if status.is_some() {
-            self.0.reaped.store(true, Ordering::Release);
-        }
+        self.0.observed(status);
         Ok(status)
     }
     pub(super) fn owned_group_exists(&self) -> Result<bool, ErrorInput> {
@@ -666,9 +688,7 @@ fn poll_retired_now(record: &Registration) -> Result<bool, ErrorInput> {
             .lock()
             .map_err(|_| "process ownership lock poisoned")?;
         let status = owner.child.try_wait().map_err(ErrorInput::from)?;
-        if status.is_some() {
-            record.reaped.store(true, Ordering::Release);
-        }
+        record.observed(status);
         status.is_some()
     };
     if !reaped {
@@ -768,21 +788,42 @@ pub(crate) fn force_owned_child(child: &mut Child, timeout: Duration) -> Result<
     if child.try_wait().map_err(ErrorInput::from)?.is_some() {
         return Ok(true);
     }
-    signal_process_group_checked(child.id(), libc::SIGKILL)?;
+    // The direct child is still unreaped. Resolve its guard before
+    // signalling, while this PID cannot have been reassigned.
+    let owner = OWNED.lock().ok().and_then(|owned| {
+        owned
+            .values()
+            .rev()
+            .find(|entry| {
+                entry.pid == child.id()
+                    && entry.kind == Kind::Protocol
+                    && !entry.reaped.load(Ordering::Acquire)
+            })
+            .cloned()
+    });
+    if signal_process_group_checked(child.id(), libc::SIGKILL)?
+        && let Some(owner) = owner
+    {
+        owner.owner_kill.store(true, Ordering::Release);
+    }
     wait_owned_child(child, timeout)
 }
 #[cfg(unix)]
-fn signal_process_group_checked(pid: u32, signal: libc::c_int) -> Result<(), ErrorInput> {
-    if pid > 0 && unsafe { libc::kill(-(pid as libc::pid_t), signal) } != 0 {
+fn signal_process_group_checked(pid: u32, signal: libc::c_int) -> Result<bool, ErrorInput> {
+    if pid == 0 {
+        return Ok(false);
+    }
+    if unsafe { libc::kill(-(pid as libc::pid_t), signal) } != 0 {
         let error = std::io::Error::last_os_error();
         if error.raw_os_error() != Some(libc::ESRCH) {
             return Err(ErrorInput::from(error)
                 .context(format!("Could not signal owned process group {pid}")));
         }
+        return Ok(false);
     }
-    Ok(())
+    Ok(true)
 }
 #[cfg(not(unix))]
-fn signal_process_group_checked(_pid: u32, _signal: libc::c_int) -> Result<(), ErrorInput> {
+fn signal_process_group_checked(_pid: u32, _signal: libc::c_int) -> Result<bool, ErrorInput> {
     Err("Process-group stop is unavailable on this platform".into())
 }

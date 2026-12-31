@@ -50,6 +50,7 @@ type Props = {
   work: Work | undefined;
   area: SessionSpace;
   exploring: boolean;
+  resources?: ReactNode;
   projectAccess: ReactNode;
   create: ReactNode;
   openChangeList: (view: ChangeListPage) => void;
@@ -66,7 +67,7 @@ export function ProjectNavigation({
   work,
   area,
   exploring,
-  projectAccess,
+  resources, projectAccess,
   create,
   openChangeList,
   settings,
@@ -124,6 +125,7 @@ export function ProjectNavigation({
         {sections.map(rootItem)}
 
         <div className="desk-release" />
+        {resources}
         {folded && projectAccess}
         <button type="button" className="desk-utility" title={t.settingsTitle} aria-label={t.settingsTitle}
           aria-current={active === "settings" ? "page" : undefined} data-update={update || undefined}

@@ -51,6 +51,35 @@ pub(super) struct AcpProcessOwners {
 }
 
 impl AcpProcessOwners {
+    pub(super) fn observation_roots(
+        &self,
+    ) -> Result<Vec<(String, Option<String>, u32, Option<i64>)>, ErrorInput> {
+        let processes = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?
+            .processes
+            .clone();
+        Ok(processes
+            .iter()
+            .filter(|p| !p.is_settled())
+            .map(|p| {
+                let start = p.scope.try_lock().ok().and_then(|scope| {
+                    scope.as_ref().ok().map(|scope| {
+                        let id = scope.root_identity();
+                        id.seconds * 1_000_000 + id.micros
+                    })
+                });
+                (
+                    p.instance_id.clone(),
+                    p.is_session_owned().then(|| p.session_id.clone()),
+                    p.pid(),
+                    start,
+                )
+            })
+            .collect())
+    }
+
     pub(super) fn begin_connector_maintenance(&self, adapter: &str) -> Result<(), ErrorInput> {
         let mut active = self
             .state

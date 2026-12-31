@@ -4,6 +4,7 @@ use sdable_core::error::{ErrorInput, ErrorScope};
 
 #[derive(Default)]
 pub(super) struct AcpSessionConfigurations {
+    pub(super) protocol: crate::runtime_log::operation_trace::Protocol,
     requests: BTreeMap<i64, PendingConfiguration>,
     confirmed_models: BTreeMap<String, String>,
     observed: BTreeMap<String, Value>,
@@ -22,6 +23,9 @@ impl AcpSessionConfigurations {
             return;
         };
         let method = frame.get("method").and_then(Value::as_str);
+        if let Some(name) = method {
+            self.protocol.sending(id, name, frame);
+        }
         if matches!(
             method,
             Some(
@@ -57,6 +61,7 @@ impl AcpSessionConfigurations {
     }
 
     pub(super) fn response(&mut self, id: i64, frame: &Value) {
+        self.protocol.response(id, frame);
         let Some(pending) = self.requests.remove(&id) else {
             return;
         };

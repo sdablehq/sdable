@@ -171,7 +171,21 @@ impl TaskSupervisor {
         let runtime = self.runtime.clone();
         self.register(operation, lifetime, work, settle, move |work| async move {
             runtime
-                .spawn_blocking(work)
+                .spawn_blocking(move || {
+                    // Only a bounded unit of work has a meaningful execution
+                    // duration. Protocol readers and acceptance sessions can
+                    // legitimately wait for input for their entire lifetime.
+                    let _duration =
+                        matches!(operation, "processOutputSpool" | "previewNativeRelease").then(
+                            || {
+                                crate::runtime_log::host_diagnostics::crashes::activity(
+                                    "background",
+                                    operation,
+                                )
+                            },
+                        );
+                    work()
+                })
                 .await
                 .map_err(|error| unwind::join_failure(operation, error))
         })
@@ -207,7 +221,12 @@ impl TaskSupervisor {
             }
         };
         let task = async move {
-            let outcome = execute(work).await;
+            let outcome = crate::runtime_log::host_diagnostics::crashes::observed(
+                "background",
+                operation,
+                execute(work),
+            )
+            .await;
             let primary = match &outcome {
                 Ok(output) => output.primary.clone(),
                 Err(error) => Some(error.clone()),

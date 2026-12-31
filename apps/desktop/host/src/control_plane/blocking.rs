@@ -10,12 +10,28 @@ pub(crate) async fn run<T: Send + 'static>(
     label: &'static str,
     operation: impl FnOnce() -> Result<T, ErrorInput> + Send + 'static,
 ) -> Result<T, ErrorInput> {
-    tauri::async_runtime::spawn_blocking(operation)
-        .await
-        .map_err(|error| {
-            ErrorInput::from(ErrorScope::named("hostBlockingTaskFailed").source(error))
-                .context(format!("{label} worker failed"))
-        })?
+    let operation = crate::runtime_log::operation_trace::blocking(operation);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _activity =
+            crate::runtime_log::host_diagnostics::crashes::activity("background", label);
+        operation()
+    })
+    .await
+    .map_err(|error| {
+        let scope = ErrorScope::named("hostBlockingTaskFailed");
+        let failure = match error {
+            tauri::Error::JoinError(join) if join.is_panic() => {
+                // Display for a JoinError includes the original panic text.
+                let task = join.id().to_string();
+                let mut failure =
+                    crate::response::unwind::panic_failure_in(scope, label, join.into_panic());
+                failure.context["runtimeTaskId"] = task.into();
+                failure
+            }
+            error => scope.source(error),
+        };
+        ErrorInput::from(failure).context(format!("{label} worker failed"))
+    })?
 }
 
 #[cfg(test)]

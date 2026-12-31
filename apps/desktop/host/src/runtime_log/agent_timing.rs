@@ -41,6 +41,20 @@ pub(crate) fn process_startup(
     spawn_ms: u64,
     initialize_ms: u64,
 ) {
+    super::operation_trace::event(
+        "agent",
+        "startup",
+        "spawn",
+        "returned",
+        spawn_ms.saturating_mul(1000),
+    );
+    super::operation_trace::event(
+        "agent",
+        "startup",
+        "initialize",
+        "returned",
+        initialize_ms.saturating_mul(1000),
+    );
     record(
         "processStartup",
         session_id,
@@ -53,6 +67,13 @@ pub(crate) fn process_startup(
 }
 
 pub(crate) fn session_open(session_id: &str, method: &str, purpose: &str, duration_ms: u64) {
+    super::operation_trace::event(
+        "agent",
+        "session",
+        "open",
+        "returned",
+        duration_ms.saturating_mul(1000),
+    );
     record(
         "sessionOpen",
         session_id,

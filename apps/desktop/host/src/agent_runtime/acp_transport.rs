@@ -160,7 +160,14 @@ impl AcpServer {
                     .unwrap_or_else(|| ErrorInput::from("ACP connection is closing"));
                 return Err(error.into());
             };
-            Dispatch::write(cancel, admission, || agents::write_rpc(stdin, value))
+            Dispatch::write(cancel, admission, || {
+                let mut observed = crate::runtime_log::operation_trace::WireWrite::new(
+                    stdin,
+                    &value,
+                    &configuration.protocol,
+                );
+                agents::write_rpc(&mut observed, value)
+            })
         };
         if acquiring {
             self.process.with_admission(|| Ok(write()))?

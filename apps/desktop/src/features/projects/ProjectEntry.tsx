@@ -1,3 +1,5 @@
+import type { Group as ResourceTarget } from "./resources/model";
+import { ResourceMonitor } from "./resources/ResourceMonitor";
 import { ProgressDialog } from "../../components/ui/ProgressDialog";
 import { ERROR_CODES } from "../../lib/errorCatalog";
 import { useSessionCompletionReminders } from "./useSessionCompletionReminders";
@@ -216,6 +218,30 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   const [principleSort, updatePrincipleSort] = usePrincipleSortPreference();
   const { requestProjectReturn, projectReturnDialog } = useProjectReturnConfirmation(model, selectedProject, Object.keys(pendingChangeOperations).length > 0, onReturnProject);
+  // Leaving a project can settle live work. Reuse the normal confirmation and
+  // return flow and require an explicit choice in Projects before opening anything.
+  const resourceRequest = useRef<ResourceTarget | null>(null);
+  const [resourceTarget, setResourceTarget] = useState<ResourceTarget | null>(null);
+  const resourceReturn = useProjectReturnConfirmation(model, selectedProject, Object.keys(pendingChangeOperations).length > 0,
+    project => { setResourceTarget(resourceRequest.current); onReturnProject?.(project); });
+  const destination = projects.find(p => p.id === resourceTarget?.project && p.available);
+  const destinationChange = model.project.changes.find(c => c.projectId === selectedProject?.id && c.id === resourceTarget?.change);
+  const destinationSession = agentSessions.find(s => s.projectId === selectedProject?.id && s.id === resourceTarget?.session);
+  const resourceZh = locale === "zh-CN";
+  function locateResource() {
+    if (!selectedProject) {
+      if (destination) void selectProject(destination);
+      return;
+    }
+    if (resourceTarget?.project !== selectedProject.id) return;
+    if (destinationChange) {
+      navigatePage({ space: "changes" });
+      openDetailSection(destinationChange, "runtime");
+    } else if (destinationSession) {
+      selectRailSession(destinationSession.subject?.kind === "change" ? destinationSession.subject.changeId : null, destinationSession.id);
+    }
+    setResourceTarget(null);
+  }
   const [agentSettingsTarget, setAgentSettingsTarget] = useState<string | undefined>();
   function openAgentSettings(adapter?: string) {
     setAgentSettingsTarget(adapter);
@@ -768,6 +794,18 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => { setDiagnosticsOpen(false); setDiagnosticsExecutionId(null); }} locale={locale} error={diagnosticsExecutionId ? null : changeViewError ?? error} project={selectedProject} executions={actionExecutions} executionId={diagnosticsExecutionId} />
       {renderProjectEntryGate()}
 
+      {resourceReturn.projectReturnDialog}
+      {resourceTarget && (!selectedProject || selectedProject.id === resourceTarget.project) &&
+        <Dialog className="project-return-dialog" onClose={() => setResourceTarget(null)}>
+          <section className="confirmation-card">
+            <h2>{resourceZh ? "定位资源所属工作" : "Locate work"}</h2>
+            <p>{destination?.name ?? resourceTarget.project} · {resourceTarget.title || resourceTarget.session || resourceTarget.change}</p>
+            {(!selectedProject ? destination : destinationChange || destinationSession)
+              ? <button type="button" onClick={locateResource}>{!selectedProject ? resourceZh ? "打开项目" : "Open project" : resourceZh ? "进入工作" : "Open work"}</button>
+              : <p role="status">{resourceZh ? "尚未读取到目标工作" : "Target not available"}</p>}
+            <button type="button" onClick={() => setResourceTarget(null)}>{t.cancel}</button>
+          </section>
+        </Dialog>}
       {!selectedProject ? <ProjectLibrary projects={projects} loading={loading} addDisabled={!desktop || registering} t={t} startupDiagnostics={startupDiagnostics} permissionAttention={permissionAttention} desktopMissing={!desktop} registryError={pendingPath || removalProject ? null : registryError ?? error} onAddProject={chooseFolder} onSelectProject={(project) => { void selectProject(project); }} onRemoveProject={(project) => { setError(null); setRemovalProject(project); }} /> : <WorkspaceErrorBoundary key={selectedProject.id} title={t.workspaceErrorTitle} description={t.workspaceErrorDescription} retryLabel={t.retry}><EvidenceReviewScope projectId={selectedProject.id} changeId={selectedChangeId} revision={model.project.latestProjectionRevision.current} locale={locale} canNavigateRequirement={(changeId, requirementKey) => selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId && selectedRequirements.some(requirement => requirement.id === requirementKey)} onNavigateRequirement={(changeId, requirementKey) => { if (selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId) { setReviewRequirementTarget({ projectId: selectedProject.id, changeId, requirementKey }); openDetailSection(selectedChange, "requirements"); } }}><PreviewConversation.Provider value={previewHost}>
       <FirstUseGuide key={selectedProject.id} project={selectedProject} model={model} agentActions={agentActions} projectActions={projectActions}>
       <ProjectDesk
@@ -816,6 +854,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         }}
         work={exploration.work} activeSessionSpace={activeSessionSpace} onExplore={exploration.open} exploring={workspaceView === "exploration"} inSpace={exploration.inSpace}
         onOpenBehavior={(panel) => { resetChangeEditor(); openBehaviorPanel(panel); }}
+        resources={desktop && <ResourceMonitor key={selectedProject.id} project={selectedProject.id} zh={locale==="zh-CN"} sessions={agentSessions}
+          locateProject={target => { resourceRequest.current = target; resourceReturn.requestProjectReturn(null); }}
+          openChange={id => { navigatePage({ space: "changes" }); openDetailSection({ id }, "runtime"); }}
+          openSession={session => selectRailSession(session.subject?.kind === "change" ? session.subject.changeId : null,session.id)} />}
         onOpenChangeList={view => navigatePage({ space: "changes", view })}
         behaviorPanel={behaviorPanel}
         behaviorCount={behaviorPanel === "specs" ? openSpec?.entries.length ?? null : principles?.length ?? null}

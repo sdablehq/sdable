@@ -13,6 +13,14 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        if webview.label() == MAIN_WINDOW_LABEL {
+            crate::runtime_log::host_diagnostics::crashes::rendering_ended();
+        }
+        // Installing a hook replaces tauri-runtime-wry's default reload.
+        let _ = webview.reload();
+    });
     let app = sdable_preview::configure(builder)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -71,6 +79,19 @@ pub fn run() {
                 crate::runtime_log::storage_timing::project_write,
             );
             control_plane::task_supervisor::install(app.handle());
+            if let Ok(owner) = control_plane::task_supervisor::supervisor(app.handle()) {
+                use control_plane::task_supervisor::{TaskLifetime, TaskOutcome};
+                let owner=Arc::downgrade(&owner);
+                runtime_log::operation_trace::install(Box::new(move |drain, failed| {
+                    owner.upgrade().is_some_and(|owner| owner.try_submit_blocking(
+                        "localDiagnosticWrite", TaskLifetime::Maintenance,
+                        move || {drain();TaskOutcome::infallible(())},
+                        move |outcome| async move {
+                            if outcome.is_err(){failed();}
+                            Ok(())
+                        }).is_ok())
+                }));
+            }
             restore_main_window(app.handle());
             startup_preparation::StartupPreparation::start_application(app.handle().clone());
             #[cfg(feature = "native-acceptance-test-support")]
@@ -107,6 +128,11 @@ pub fn run() {
             let handler: fn(crate::response::native::Invoke) -> bool = tauri::generate_handler![
             commands::projections_and_capture::get_startup_diagnostics,
             commands::projections_and_capture::read_host_diagnostics,
+            commands::projections_and_capture::read_operation_trace,
+            commands::projections_and_capture::record_page_trace,
+            commands::projections_and_capture::reveal_operation_trace,
+            commands::projections_and_capture::incident_reports,
+            commands::projections_and_capture::incident_heartbeat,
             startup_preparation::get_startup_preparation,
             startup_preparation::get_project_preparation,
             startup_preparation::prepare_project,
@@ -187,6 +213,8 @@ pub fn run() {
             commands::preview_lifecycle::preview_runtime_action,
             commands::preview_lifecycle::get_preview_runtime_status,
             commands::attempt_runtime_lifecycle::get_attempt_resource_metrics,
+            commands::attempt_runtime_lifecycle::resources::read_resource_overview,
+            commands::attempt_runtime_lifecycle::resources::read_machine_load,
             commands::attempt_runtime_lifecycle::refresh_attempt_service,
             commands::attempt_runtime_lifecycle::read_attempt_service_logs,
             commands::projections_and_capture::capture_attempt_preview,
@@ -391,6 +419,10 @@ pub fn run() {
         .build(application_context())
         .expect("error while building Sdable desktop");
     app.run(|app_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            runtime_log::operation_trace::shutdown();
+            crate::runtime_log::host_diagnostics::crashes::shutdown();
+        }
         if matches!(event, tauri::RunEvent::MainEventsCleared)
             && let Ok(owner) = control_plane::task_supervisor::supervisor(app_handle)
         {

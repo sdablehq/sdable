@@ -4,7 +4,7 @@ mod close;
 pub(crate) use close::close_attempt;
 mod launch;
 mod metrics;
-pub(crate) use metrics::metrics;
+pub(crate) use metrics::{metrics, workload_owners};
 mod ownership;
 pub(crate) use ownership::{
     active_generation, has_recorded_owner, occupied_bundle_ids, occupied_component_ids,
@@ -52,6 +52,24 @@ struct Session {
     readers: Vec<crate::runtime_log::Drain>,
 }
 impl Session {
+    fn observe_exit(&mut self, closing: bool) -> std::io::Result<Option<std::process::ExitStatus>> {
+        use std::os::unix::process::ExitStatusExt;
+        let status = self.child.try_wait()?;
+        if let Some(exit) = status
+            && let Some(id) =
+                crate::runtime_log::host_diagnostics::crashes::generation(&self.directory)
+        {
+            let expected = closing && matches!(exit.signal(), Some(libc::SIGINT | libc::SIGKILL));
+            crate::runtime_log::host_diagnostics::crashes::child(
+                "tilt",
+                id,
+                self.child.id(),
+                exit,
+                expected,
+            );
+        }
+        Ok(status)
+    }
     fn poll_readers(&mut self) -> bool {
         self.readers
             .iter_mut()
@@ -264,8 +282,7 @@ fn start_with_executable_progress(
             .map_err(|_| "Tilt session lock poisoned")?
             .get_mut(&attempt)
             .ok_or("Tilt session disappeared")?
-            .child
-            .try_wait()
+            .observe_exit(false)
             .map_err(ErrorInput::from)?
             .is_none();
         if alive
@@ -442,8 +459,7 @@ fn start_with_executable_progress(
             .map_err(|_| "Tilt session lock poisoned")?
             .get_mut(&attempt)
             .ok_or("Tilt session was stopped")?
-            .child
-            .try_wait()
+            .observe_exit(false)
             .map_err(ErrorInput::from)?
             .is_some();
         if !pending || engine_exited || Instant::now() >= deadline {
@@ -480,10 +496,23 @@ pub(crate) fn read_binding(
     directory: &Path,
     service: &str,
 ) -> Result<AttemptServiceBinding, ErrorInput> {
-    serde_json::from_slice(
+    let binding: AttemptServiceBinding = serde_json::from_slice(
         &fs::read(directory.join(format!("{service}.json"))).map_err(ErrorInput::from)?,
     )
-    .map_err(ErrorInput::from)
+    .map_err(ErrorInput::from)?;
+    if binding.failure_kind == Some(sdable_core::runtime::ServiceFailureKind::ProcessExited)
+        && binding.service_id.as_str() == service
+        && binding.orchestration_directory.as_deref() == Some(directory)
+    {
+        crate::runtime_log::host_diagnostics::crashes::service(
+            directory,
+            binding.project_id.as_str(),
+            binding.attempt_id.as_str(),
+            service,
+            binding.runtime_revision,
+        );
+    }
+    Ok(binding)
 }
 
 pub(crate) fn observe(
@@ -493,7 +522,7 @@ pub(crate) fn observe(
     let Some(session) = sessions.get_mut(&key(binding)) else {
         return Ok(None);
     };
-    if let Some(exit) = session.child.try_wait().map_err(ErrorInput::from)? {
+    if let Some(exit) = session.observe_exit(false).map_err(ErrorInput::from)? {
         return Err(sdable_core::error::ErrorInput::message(format!(
             "Preview supervisor exited: {exit}"
         )));
