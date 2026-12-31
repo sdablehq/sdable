@@ -4,51 +4,45 @@
 
 ### English
 
-Adds session-centered workspaces, unified Agent connections, local diagnostics and monitoring, plus session and form fixes.
+#### Important Notes
+
+- Back up your projects and local Sdable data before upgrading. Keep the backup if you may need to return to an earlier version.
 
 #### New Features
 
-- Honor built-in CLI launch settings, manage account profiles, and unify Rust connection handling, Settings and session recovery. ([c7be14f](https://github.com/sdablehq/sdable/commit/c7be14f73d1cddf1b71d01c8017dd3d23fea0b23)) ([af94132](https://github.com/sdablehq/sdable/commit/af94132843bec9e3876593a04145065b78216a7a))
-- Integrate session workspaces, Agent connections, local diagnostics, local traces, workload monitoring and incident reports for 0.3.0. ([d635298](https://github.com/sdablehq/sdable/commit/d635298eca395382226e1fa4effa562f9352237e)) ([0822bf6](https://github.com/sdablehq/sdable/commit/0822bf650e1cc699d7127b8ab979032b255cde71))
-- Organize the workspace around sessions and unify concept icons. ([6986e11](https://github.com/sdablehq/sdable/commit/6986e11ee7194016e2d485fbb533ad602850885e))
-- Notify Agent of workspace advances and pending Observer reviews. ([f75cf75](https://github.com/sdablehq/sdable/commit/f75cf757176cd3b806a1458c33501007ed39af14))
+- **Session workspace.** Follow a conversation, its work and related ideas together. Agents can receive progress updates while working toward a goal.
+- **Agent connections.** Set custom launch arguments for Claude Code and manage account profiles in Settings. Open diagnostics when you need to troubleshoot a connection.
+- **Local diagnostics.** Check resource usage, trace slow operations and review crash reports to investigate a stalled task or an unexpected exit.
+
+#### Improvements
+
+- **Git and worktrees.** Project and worktree operations now share the same Git handling and recovery logic for interrupted work.
 
 #### Bug Fixes
 
-- Guard session writers after host loss, settle session resources and keep release ownership across retries. ([eeb944b](https://github.com/sdablehq/sdable/commit/eeb944b826ca246a44fd1ff0a9743c076ecc27bd)) ([d6eeed9](https://github.com/sdablehq/sdable/commit/d6eeed9451c4f4792272443fd955b58cdfe29023))
-- Honor legacy ACP model selection and grouped reasoning options. ([33ecadd](https://github.com/sdablehq/sdable/commit/33ecadd4b5a84bfa64a84f6a8ca82891408371f8))
-- Keep queued inputs bound to their execution settings and receipts, persist prompt delivery evidence and attribute live usage to the right turn. ([17aef6b](https://github.com/sdablehq/sdable/commit/17aef6b7e547c7c902cbfa7271db1a777f4da38b)) ([cc7d96a](https://github.com/sdablehq/sdable/commit/cc7d96a6b1776035c07d5b304f2267d75ca1b097))
-- Preserve submitted Claude credentials during storage. ([b988b2b](https://github.com/sdablehq/sdable/commit/b988b2b94ebca23dad934ba8ede59879ccfbc537))
-- Redact sensitive fields in Agent diagnostics. ([8522158](https://github.com/sdablehq/sdable/commit/85221582790c4d72a1f72b2f586cda8b51dde1cf))
-- Report supported version for incomplete ACP initialization. ([2bb708d](https://github.com/sdablehq/sdable/commit/2bb708d3f775376303da48ec133de346ff26e009))
-- Retain local pagination across native history backfill. ([31c73c6](https://github.com/sdablehq/sdable/commit/31c73c6794b323b2de8ec2a280a2bdd4c4a136f0))
-- Retire stale tool waits and avoid reentrant elicitation cleanup. ([264721f](https://github.com/sdablehq/sdable/commit/264721f937c7b4bd5a5ec8c52fc8a62a7fc5e0a0))
-- Support native form selections and initial values. ([ce7dd6d](https://github.com/sdablehq/sdable/commit/ce7dd6d68207cd0863e44052cbea51d4564199cb))
-- Attach the application task owner to bundle delivery. ([959b7a9](https://github.com/sdablehq/sdable/commit/959b7a988a57efc2c4284730a63a23e2419e920a))
+- Queued messages keep the execution settings you chose when sending them. Loading older messages preserves your local conversation history.
+- Native forms respect initial selections. Claude Code keeps credentials you save in Settings. Agent diagnostics mask sensitive fields.
 
 ### 简体中文
 
-新增以会话为中心的工作区、统一的 Agent 连接、本地诊断与监控，以及会话和表单修复。
+#### 重要提醒
+
+- 升级前请备份项目和 Sdable 本地数据。如需回到旧版，请保留升级前的副本。
 
 #### 新功能
 
-- 遵循内置 CLI 启动设置、管理账户配置文件，并统一 Rust 连接处理、Settings 和会话恢复。 ([c7be14f](https://github.com/sdablehq/sdable/commit/c7be14f73d1cddf1b71d01c8017dd3d23fea0b23)) ([af94132](https://github.com/sdablehq/sdable/commit/af94132843bec9e3876593a04145065b78216a7a))
-- 为 0.3.0 集成会话工作区、Agent 连接、本地诊断、本地追踪、工作负载监控和事件报告。 ([d635298](https://github.com/sdablehq/sdable/commit/d635298eca395382226e1fa4effa562f9352237e)) ([0822bf6](https://github.com/sdablehq/sdable/commit/0822bf650e1cc699d7127b8ab979032b255cde71))
-- 以会话组织工作区并统一概念图标。 ([6986e11](https://github.com/sdablehq/sdable/commit/6986e11ee7194016e2d485fbb533ad602850885e))
-- 向 Agent 通知工作区进展和待处理的 Observer 审查。 ([f75cf75](https://github.com/sdablehq/sdable/commit/f75cf757176cd3b806a1458c33501007ed39af14))
+- **会话工作区。** 在同一处跟进对话、工作进展和相关想法。Agent 执行任务时也能收到目标进展通知。
+- **Agent 连接。** 在设置中为 Claude Code 自定义启动参数，管理账户配置。遇到连接问题时，可展开诊断详情。
+- **本地诊断。** 任务卡住或应用意外退出时，可以查看资源占用、定位耗时操作并检查崩溃报告。
+
+#### 改进
+
+- **Git 和工作树。** 项目与工作树现在使用统一的 Git 操作和中断恢复逻辑。
 
 #### 问题修复
 
-- 在主机丢失后保护会话写入器，结算会话资源并在重试间保留发布所有权。 ([eeb944b](https://github.com/sdablehq/sdable/commit/eeb944b826ca246a44fd1ff0a9743c076ecc27bd)) ([d6eeed9](https://github.com/sdablehq/sdable/commit/d6eeed9451c4f4792272443fd955b58cdfe29023))
-- 遵循旧版 ACP 模型选择和分组推理选项。 ([33ecadd](https://github.com/sdablehq/sdable/commit/33ecadd4b5a84bfa64a84f6a8ca82891408371f8))
-- 使排队输入保持绑定其执行设置和回执，持久化提示交付证据并将实时用量归属到正确轮次。 ([17aef6b](https://github.com/sdablehq/sdable/commit/17aef6b7e547c7c902cbfa7271db1a777f4da38b)) ([cc7d96a](https://github.com/sdablehq/sdable/commit/cc7d96a6b1776035c07d5b304f2267d75ca1b097))
-- 在存储期间保留已提交的 Claude 凭据。 ([b988b2b](https://github.com/sdablehq/sdable/commit/b988b2b94ebca23dad934ba8ede59879ccfbc537))
-- 在 Agent 诊断中脱敏敏感字段。 ([8522158](https://github.com/sdablehq/sdable/commit/85221582790c4d72a1f72b2f586cda8b51dde1cf))
-- 针对未完成的 ACP 初始化报告受支持版本。 ([2bb708d](https://github.com/sdablehq/sdable/commit/2bb708d3f775376303da48ec133de346ff26e009))
-- 在原生历史回填过程中保留本地分页。 ([31c73c6](https://github.com/sdablehq/sdable/commit/31c73c6794b323b2de8ec2a280a2bdd4c4a136f0))
-- 淘汰过期的工具等待并避免重入式征询清理。 ([264721f](https://github.com/sdablehq/sdable/commit/264721f937c7b4bd5a5ec8c52fc8a62a7fc5e0a0))
-- 支持原生表单选择和初始值。 ([ce7dd6d](https://github.com/sdablehq/sdable/commit/ce7dd6d68207cd0863e44052cbea51d4564199cb))
-- 将应用任务所有者附加到捆绑包交付。 ([959b7a9](https://github.com/sdablehq/sdable/commit/959b7a988a57efc2c4284730a63a23e2419e920a))
+- 排队消息会保留发送时选择的执行设置。加载更早的消息时，本地会话历史得以保留。
+- 原生表单会显示预设选项。修复了保存 Claude Code 凭据时可能丢失输入的问题，Agent 诊断会隐藏敏感字段。
 
 ## 0.2.6
 
